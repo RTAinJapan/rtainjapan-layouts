@@ -16,7 +16,7 @@ const App = () => {
 					current: 0,
 					duration: 0,
 					status: "pause",
-			  }
+				}
 			: null;
 	};
 

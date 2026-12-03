@@ -73,7 +73,7 @@ function runSync(
 				stdio: "inherit",
 				shell: true,
 				...opts,
-		  })
+			})
 		: spawnSync(cmd, cmdArgs, {stdio: "inherit", ...opts});
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
@@ -297,7 +297,7 @@ async function runCapture(): Promise<void> {
 			? spawn(buildShellCommandLine(tsx, [script]), [], {
 					...baseOpts,
 					shell: true,
-			  })
+				})
 			: spawn(tsx, [script], baseOpts);
 		child.on("error", reject);
 		child.on("exit", (code) =>

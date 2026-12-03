@@ -51,10 +51,10 @@ export const FitText: FunctionComponent<{
 	const TextComponent = props.credit
 		? CreditText
 		: props.thin
-		? ThinText
-		: props.heavy
-		? HeavyText
-		: BoldText;
+			? ThinText
+			: props.heavy
+				? HeavyText
+				: BoldText;
 
 	return (
 		<div
@@ -76,14 +76,14 @@ export const FitText: FunctionComponent<{
 						props.verticalAlign === "top"
 							? "start"
 							: props.verticalAlign === "bottom"
-							? "end"
-							: "center",
+								? "end"
+								: "center",
 					justifyItems:
 						props.horizontalAlign === "left"
 							? "start"
 							: props.horizontalAlign === "right"
-							? "end"
-							: "center",
+								? "end"
+								: "center",
 					textAlign: props.horizontalAlign ?? "center",
 				}}
 			>

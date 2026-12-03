@@ -9,6 +9,5 @@
 	"semi": true,
 	"printWidth": 80,
 	"htmlWhitespaceSensitivity": "css",
-	"jsxBracketSameLine": false,
 	"jsxSingleQuote": true
 }

@@ -127,11 +127,11 @@ export const spotify = async (nodecg: NodeCG) => {
 						grant_type: "authorization_code",
 						code,
 						redirect_uri: redirectUrl,
-				  }
+					}
 				: {
 						grant_type: "refresh_token",
 						refresh_token: spotifyRep.value.refreshToken,
-				  };
+					};
 			const {
 				access_token: accessToken,
 				expires_in: expiresIn,

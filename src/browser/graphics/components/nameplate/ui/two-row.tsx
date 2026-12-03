@@ -162,8 +162,8 @@ export const TwoRowNameplate = ({
 									? iconRunnerLit
 									: iconCommentatorLit
 								: kind === "runners"
-								? iconRunner
-								: iconCommentator
+									? iconRunner
+									: iconCommentator
 						}
 						height={32}
 						width={32}
