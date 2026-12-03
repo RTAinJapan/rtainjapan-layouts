@@ -1,6 +1,6 @@
 import {
 	exchangeCode,
-	StaticAuthProvider,
+	getTokenInfo,
 	RefreshingAuthProvider,
 } from "@twurple/auth";
 import {ApiClient, HelixUser} from "@twurple/api";
@@ -47,19 +47,18 @@ export const twitch = (nodecg: NodeCG) => {
 				code,
 				redirectUrl.href,
 			);
-			const apiClient = new ApiClient({
-				authProvider: new StaticAuthProvider(
-					twitchConfig.clientId,
-					accessToken,
-				),
-			});
-			const me = await apiClient.users.getMe();
-			if (me.name !== twitchConfig.channelName) {
-				res.status(400).send(`Not a user to register: ${me.name}`);
+			const tokenInfo = await getTokenInfo(
+				accessToken.accessToken,
+				twitchConfig.clientId,
+			);
+			if (tokenInfo.userName !== twitchConfig.channelName) {
+				res.status(400).send(`Not a user to register: ${tokenInfo.userName}`);
 				return;
 			}
 			twitchRep.value = accessToken;
-			res.status(200).send(`Successfully registered user ${me.name}`);
+			res
+				.status(200)
+				.send(`Successfully registered user ${tokenInfo.userName}`);
 		} catch (error: unknown) {
 			res.status(500).send("Server error while getting Twitch access token");
 			log.error("Server error while getting Twitch access token", error);
@@ -76,16 +75,14 @@ export const twitch = (nodecg: NodeCG) => {
 				apiClient = undefined;
 				return;
 			}
-			const authProvider = new RefreshingAuthProvider(
-				{
-					clientId: twitchConfig.clientId,
-					clientSecret: twitchConfig.clientSecret,
-					onRefresh: (tokenInfoData) => {
-						twitchRep.value = tokenInfoData;
-					},
-				},
-				twitchOauth,
-			);
+			const authProvider = new RefreshingAuthProvider({
+				clientId: twitchConfig.clientId,
+				clientSecret: twitchConfig.clientSecret,
+			});
+			authProvider.onRefresh((_userId, token) => {
+				twitchRep.value = token;
+			});
+			await authProvider.addUserForToken(twitchOauth);
 			apiClient = new ApiClient({authProvider});
 			const res = await apiClient.users.getUserByName(twitchConfig.channelName);
 			if (res) {
