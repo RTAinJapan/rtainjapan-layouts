@@ -25,7 +25,7 @@ docker compose up
 
 ## Standalone tools
 
-- [`wing-routing-monitor/`](wing-routing-monitor/README.md): Windows desktop app that shows BEHRINGER WING send routing (outputs × inputs) with live meters. Independent from the NodeCG bundle (own `package.json`).
+- [wing-routing-monitor](https://github.com/RTAinJapan/wing-routing-monitor): Windows desktop app that shows BEHRINGER WING send routing (outputs × inputs) with live meters. Independent from this NodeCG bundle; can run alongside it.
 
 ## Credits
 
