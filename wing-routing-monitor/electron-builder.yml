@@ -1,0 +1,15 @@
+appId: jp.rtain.wing-routing-monitor
+productName: WING Routing Monitor
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+  - "!dist/**/*.map"
+win:
+  target:
+    - portable
+    - zip
+portable:
+  artifactName: "${productName}-${version}-portable.exe"
+publish: null

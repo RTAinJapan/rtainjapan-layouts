@@ -1,0 +1,40 @@
+{
+	"name": "wing-routing-monitor",
+	"version": "0.1.0",
+	"private": true,
+	"description": "BEHRINGER WING の出力先×入力チャンネルのセンド状況を一覧表示するモニター (読み取り専用)",
+	"main": "dist/node/electron/main.js",
+	"scripts": {
+		"build": "run-s build:*",
+		"build:node": "tsc -p tsconfig.node.json",
+		"build:web": "vite build",
+		"dev": "run-p dev:*",
+		"dev:server": "tsx watch src/server/cli.ts --config ./dev.config.json",
+		"dev:web": "vite",
+		"dist": "npm run build && electron-builder --win",
+		"serve": "node dist/node/server/cli.js",
+		"sim": "tsx sim/wing-sim.ts",
+		"start": "npm run build && electron .",
+		"test": "run-s test:*",
+		"test:types": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json && tsc -p tsconfig.json",
+		"test:unit": "tsx --test test/*.test.ts"
+	},
+	"dependencies": {
+		"ws": "^8.18.3"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.0",
+		"@types/react": "^19.1.0",
+		"@types/react-dom": "^19.1.0",
+		"@types/ws": "^8.18.1",
+		"@vitejs/plugin-react": "^6.0.2",
+		"electron": "^45.5.0",
+		"electron-builder": "^26.0.12",
+		"npm-run-all2": "^8.0.4",
+		"react": "^19.1.0",
+		"react-dom": "^19.1.0",
+		"tsx": "^4.20.0",
+		"typescript": "~5.9.3",
+		"vite": "^8.0.16"
+	}
+}

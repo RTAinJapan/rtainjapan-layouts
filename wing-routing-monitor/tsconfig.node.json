@@ -1,0 +1,13 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"module": "CommonJS",
+		"moduleResolution": "node",
+		"lib": ["ES2022"],
+		"types": ["node"],
+		"rootDir": "src",
+		"outDir": "dist/node",
+		"sourceMap": true
+	},
+	"include": ["src/shared", "src/wing", "src/server", "src/electron"]
+}

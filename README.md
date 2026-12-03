@@ -23,6 +23,10 @@ Then create and configure cfg/nodecg.json and/or cfg/rtainjapan-layouts.json
 docker compose up
 ```
 
+## Standalone tools
+
+- [`wing-routing-monitor/`](wing-routing-monitor/README.md): Windows desktop app that shows BEHRINGER WING send routing (outputs × inputs) with live meters. Independent from the NodeCG bundle (own `package.json`).
+
 ## Credits
 
 - [NodeCG](https://github.com/nodecg/nodecg): Main framework. Made by Lange and contributors.

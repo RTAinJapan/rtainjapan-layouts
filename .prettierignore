@@ -95,3 +95,7 @@ typings/
 
 # DynamoDB Local files
 .dynamodb/
+
+# wing-routing-monitor (独立アプリ) のビルド成果物
+/wing-routing-monitor/dist
+/wing-routing-monitor/release

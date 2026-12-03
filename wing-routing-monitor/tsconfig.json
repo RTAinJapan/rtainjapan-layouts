@@ -1,0 +1,14 @@
+// エディタ用 + sim / test の型チェック用。
+// ビルドは tsconfig.node.json (Node/Electron 側) と vite (画面側, tsconfig.web.json) で行う。
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"lib": ["ES2022", "DOM", "DOM.Iterable"],
+		"types": ["node"],
+		"jsx": "react-jsx",
+		"noEmit": true
+	},
+	"include": ["src", "sim", "test"]
+}
