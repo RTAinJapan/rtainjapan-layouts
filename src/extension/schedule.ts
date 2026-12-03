@@ -156,6 +156,11 @@ export default async (nodecg: NodeCG) => {
 
 	// Prevent empty current run
 	scheduleRep.on("change", (newVal) => {
+		// スキーマのデフォルト値が読めない環境などでは、schedule が未設定 (undefined)
+		// のまま change が発火することがある。
+		if (!newVal) {
+			return;
+		}
 		const isCurrentRunEmpty = !currentRunRep.value || !currentRunRep.value.pk;
 		if (isCurrentRunEmpty) {
 			const currentRun = newVal[0];
