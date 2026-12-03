@@ -1,4 +1,4 @@
-import "modern-normalize";
+import "modern-normalize/modern-normalize.css";
 
 import {useEffect} from "react";
 import {useReplicant} from "../../use-replicant";

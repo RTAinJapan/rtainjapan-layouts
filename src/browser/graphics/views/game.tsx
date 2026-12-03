@@ -1,4 +1,4 @@
-import "modern-normalize";
+import "modern-normalize/modern-normalize.css";
 
 import {render} from "../../render.js";
 import {SyncDisplayProvider} from "../components/nameplate/sync-display.js";

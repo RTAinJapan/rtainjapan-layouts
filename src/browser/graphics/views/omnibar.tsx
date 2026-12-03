@@ -1,4 +1,4 @@
-import "modern-normalize";
+import "modern-normalize/modern-normalize.css";
 
 import gsap from "gsap";
 import {BoldText, ThinText, TimerText} from "../components/lib/text";

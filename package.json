@@ -87,7 +87,7 @@
 		"sort-package-json": "^4.1.0",
 		"ts-nodecg": "^0.3.1",
 		"tsx": "^4.22.4",
-		"typescript": "~5.0.4",
+		"typescript": "~6.0.3",
 		"vite": "^8.3.5"
 	},
 	"nodecg": {

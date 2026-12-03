@@ -1,4 +1,4 @@
-import "modern-normalize";
+import "modern-normalize/modern-normalize.css";
 
 import background from "../images/background.png";
 import {RoundedHoleImage} from "../components/rounded-hole-image";
