@@ -81,7 +81,7 @@
 		"onchange": "^7.1.0",
 		"pixi.js": "^6.5.9",
 		"prettier": "^2.8.8",
-		"puppeteer": "^24.34.0",
+		"puppeteer": "^26.0.0",
 		"react": "^19.0.0",
 		"react-dom": "^19.0.0",
 		"react-highlight-words": "^0.21.0",
