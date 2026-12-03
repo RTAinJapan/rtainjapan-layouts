@@ -1,5 +1,5 @@
 import {CSSProperties, useEffect, useRef} from "react";
-import * as PIXI from "pixi.js";
+import {Application, Assets, Graphics, Sprite} from "pixi.js";
 
 export const makeRoundedRect = (
 	xInset: number,
@@ -33,33 +33,58 @@ export const RoundedHoleImage: React.FunctionComponent<{
 	};
 	style?: CSSProperties;
 }> = ({src, roundedRect, width, height, style}) => {
-	const canvasRef = useRef<HTMLCanvasElement>(null);
+	const containerRef = useRef<HTMLDivElement>(null);
+
 	useEffect(() => {
-		if (!canvasRef.current) {
+		const container = containerRef.current;
+		if (!container) {
 			return;
 		}
-		const app = new PIXI.Application({
-			view: canvasRef.current,
-			width: width,
-			height: height,
-		});
 
-		const image = PIXI.Sprite.from(src);
+		// pixi.js v8 の Application は非同期で初期化される。初期化中に
+		// アンマウントや再描画が起きた場合に備えて、破棄済みかどうかを追跡する。
+		let disposed = false;
+		let initialized = false;
+		const app = new Application();
 
-		const cameraArea = new PIXI.Graphics();
-		cameraArea.beginFill(0x000000);
-		cameraArea.drawRoundedRect(
-			roundedRect.x,
-			roundedRect.y,
-			roundedRect.width,
-			roundedRect.height,
-			roundedRect.radius,
-		);
-		cameraArea.endFill();
-		cameraArea.lineStyle({width: 2, color: 0xffffff});
-		cameraArea.blendMode = PIXI.BLEND_MODES.DST_OUT;
+		const setup = async () => {
+			// v6 と同様にくり抜いた部分が透過するよう、背景は透明にする。
+			await app.init({width, height, backgroundAlpha: 0});
+			initialized = true;
+			if (disposed) {
+				app.destroy({removeView: true});
+				return;
+			}
+			container.appendChild(app.canvas);
 
-		app.stage.addChild(image, cameraArea);
+			const texture = await Assets.load(src);
+			if (disposed) {
+				return;
+			}
+			const image = new Sprite(texture);
+
+			// 角丸矩形の部分を背景画像からくり抜く (v6 の BLEND_MODES.DST_OUT 相当)
+			const cameraArea = new Graphics()
+				.roundRect(
+					roundedRect.x,
+					roundedRect.y,
+					roundedRect.width,
+					roundedRect.height,
+					roundedRect.radius,
+				)
+				.fill(0x000000);
+			cameraArea.blendMode = "erase";
+
+			app.stage.addChild(image, cameraArea);
+		};
+		void setup();
+
+		return () => {
+			disposed = true;
+			if (initialized) {
+				app.destroy({removeView: true});
+			}
+		};
 	}, [
 		height,
 		width,
@@ -73,7 +98,7 @@ export const RoundedHoleImage: React.FunctionComponent<{
 
 	return (
 		<div>
-			<canvas style={style} ref={canvasRef}></canvas>
+			<div ref={containerRef} style={style}></div>
 			{roundedRect.border && (
 				<div
 					style={{
