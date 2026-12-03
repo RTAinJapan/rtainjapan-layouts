@@ -15,6 +15,9 @@ import {NodeCG} from "./nodecg";
  *   2. ゲーム音 on-air (games)
  *      OSC 2223 で `/ch/<n>/$mute`, `/ch/<n>/$fdr` を 500ms 毎にポーリングし、
  *      ミュート解除 かつ チャンネルフェーダーが上がっているかで判定。
+ *      OSC のイベント購読 (`/*S`) は使わない。WING の購読は卓全体で 1 クライアント
+ *      だけで、最後に要求したものが奪うため、同じ卓に繋ぐ他のツールと取り合いになる。
+ *      ポーリングで 0.5 秒以内に反映されるので購読は不要。
  *      (`/ch/<n>/main/<m>/{on,lvl}` も読み oscState に保持するが、実機では
  *       アクティブ状態と無関係に一定だったため判定には未使用。将来「フェーダーは
  *       上げるが配信には乗せない」運用を厳密に区別したくなった時の余地として残す)
@@ -63,7 +66,7 @@ const oscString = (str: string): Buffer => {
 	return Buffer.concat([buf, Buffer.alloc(pad)]);
 };
 
-// OSC 値読み取り / meta-command 送信用パケット (引数なし、タグは "," のみ)
+// OSC 値読み取り用パケット (引数なし、タグは "," のみ)
 const oscRead = (addr: string): Buffer =>
 	Buffer.concat([oscString(addr), oscString(",")]);
 
@@ -323,7 +326,6 @@ export const wing = (nodecg: NodeCG) => {
 	let meterUdp: dgram.Socket | null = null;
 	let oscUdp: dgram.Socket | null = null;
 	let renewTimer: NodeJS.Timeout | null = null;
-	let oscRenewTimer: NodeJS.Timeout | null = null;
 	let watchdog: NodeJS.Timeout | null = null;
 	let reconnectTimer: NodeJS.Timeout | null = null;
 	let oscPollTimer: NodeJS.Timeout | null = null;
@@ -332,21 +334,10 @@ export const wing = (nodecg: NodeCG) => {
 	let generation = 0; // 接続世代。張り直し後の旧コールバックを無視するため
 
 	const clearTimers = () => {
-		for (const t of [
-			renewTimer,
-			oscRenewTimer,
-			watchdog,
-			reconnectTimer,
-			oscPollTimer,
-		]) {
+		for (const t of [renewTimer, watchdog, reconnectTimer, oscPollTimer]) {
 			if (t) clearInterval(t as NodeJS.Timeout);
 		}
-		renewTimer =
-			oscRenewTimer =
-			watchdog =
-			reconnectTimer =
-			oscPollTimer =
-				null;
+		renewTimer = watchdog = reconnectTimer = oscPollTimer = null;
 	};
 
 	const teardown = () => {
@@ -396,7 +387,7 @@ export const wing = (nodecg: NodeCG) => {
 		}
 	};
 
-	// --- OSC: game ch の fader/mute を dump し、/*S~ で購読 ---
+	// --- OSC: game ch の main 送り / mute / fader を読む (500ms ポーリング) ---
 	const oscReadGameState = () => {
 		if (!oscUdp) return;
 		const {address, oscPort, streamingMainIndex} = cfgPorts();
@@ -412,15 +403,6 @@ export const wing = (nodecg: NodeCG) => {
 			send(`/ch/${ch}/$mute`);
 			send(`/ch/${ch}/$fdr`);
 		}
-	};
-
-	const oscSubscribeEvents = () => {
-		if (!oscUdp) return;
-		const {address, oscPort} = cfgPorts();
-		if (!address) return;
-		oscUdp.send(oscRead("/*S~"), oscPort, address, (err) => {
-			if (err) log.debug(`OSC /*S~ failed: ${err.message}`);
-		});
 	};
 
 	// OSC 受信メッセージを oscState に反映
@@ -499,8 +481,7 @@ export const wing = (nodecg: NodeCG) => {
 		ou.bind(0, () => {
 			if (!alive()) return;
 			oscReadGameState();
-			oscSubscribeEvents();
-			log.info("OSC subscription active");
+			log.info("OSC polling active");
 		});
 
 		// --- TCP コネクション (ネイティブ プロトコル) ---
@@ -530,13 +511,8 @@ export const wing = (nodecg: NodeCG) => {
 			scheduleReconnect();
 		});
 
-		// --- OSC subscription renew (10s timeout → 8s 周期) ---
-		oscRenewTimer = setInterval(() => {
-			if (alive()) oscSubscribeEvents();
-		}, 8000);
-
-		// --- OSC poll: /*S~ の変更プッシュに頼らず game ch の
-		//     main/mute/fdr を 500ms 毎に読み直して on-air を最新化する ---
+		// --- OSC poll: game ch の main/mute/fdr を 500ms 毎に読み直して
+		//     on-air を最新化する (イベント購読 /*S は使わない。ヘッダ参照) ---
 		oscPollTimer = setInterval(() => {
 			if (alive()) oscReadGameState();
 		}, 500);
