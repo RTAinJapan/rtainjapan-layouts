@@ -92,8 +92,8 @@ export default async ({
 		typeof extension === "string"
 			? await setupExtensionBuild({input: extension})
 			: typeof extension === "object"
-			? await setupExtensionBuild(extension)
-			: extension;
+				? await setupExtensionBuild(extension)
+				: extension;
 
 	const graphicsInputs = globbySync(graphics);
 	const dashboardInputs = globbySync(dashboard);
@@ -135,7 +135,7 @@ export default async ({
 							path.join(config.build.outDir, ".vite", "manifest.json"),
 							"utf-8",
 						),
-				  ) as Manifest)
+					) as Manifest)
 				: undefined;
 
 		const generateHtml = async (

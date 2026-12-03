@@ -149,7 +149,7 @@ const buildSubscribe = (reqId: number, channels: number[]): Buffer => {
 					Buffer.from([0xdc, 0xa0]),
 					Buffer.from(channels.map((c) => c - 1)),
 					Buffer.from([0xde]),
-			  ])
+				])
 			: Buffer.alloc(0);
 	return Buffer.concat([
 		META.channelSwitch3(),

@@ -17,8 +17,8 @@ export const NameplateContainer = ({
 		variant === "runner"
 			? runnerImage
 			: variant === "commentator"
-			? commentatorImage
-			: null;
+				? commentatorImage
+				: null;
 
 	return (
 		<div

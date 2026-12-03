@@ -78,8 +78,8 @@ const ConnectionSettings = ({
 		state === "receiving"
 			? {color: "#22c55e", label: "疎通OK（メーター受信中）"}
 			: state === "connecting"
-			? {color: "#f59e0b", label: "接続待ち（応答なし）"}
-			: {color: "#9ca3af", label: "未設定"};
+				? {color: "#f59e0b", label: "接続待ち（応答なし）"}
+				: {color: "#9ca3af", label: "未設定"};
 
 	const numInput = (
 		label: string,
@@ -338,7 +338,7 @@ const App = () => {
 		setEdit(false);
 	};
 
-	const value = edit ? draft : config ?? {};
+	const value = edit ? draft : (config ?? {});
 
 	return (
 		<div style={{padding: 12, fontFamily: "sans-serif"}}>

@@ -17,7 +17,7 @@ export const Music = () => {
 	}`;
 	const musicTitle = `${
 		playingMusic?.split(nodecg.bundleConfig.music?.splitText ?? "\\n")[1]
-	} ${!isRemoveMusicSuffix ? nodecg.bundleConfig.music?.textSuffix ?? "" : ""}`;
+	} ${!isRemoveMusicSuffix ? (nodecg.bundleConfig.music?.textSuffix ?? "") : ""}`;
 	const ref = useRef<HTMLDivElement>(null);
 	const [shownTitle, setShownTitle] = useState("");
 	const [shownArtist, setShownArtist] = useState("");
