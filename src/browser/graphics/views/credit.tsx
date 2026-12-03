@@ -1,4 +1,4 @@
-import "modern-normalize";
+import "modern-normalize/modern-normalize.css";
 
 import {FC, useEffect, useRef, useState} from "react";
 import {FitText} from "../components/lib/fit-text";
