@@ -23,4 +23,4 @@ CI (`.github/workflows/ci.yml`) は prettier / schema-types / lint / tsc / build
 
 ## WING (ミキサー) 連携
 
-WING 関連の作業の前に [docs/wing.md](docs/wing.md) を読むこと。通信仕様は別リポジトリ [RTAinJapan/wing-routing-monitor の docs/wing-protocol.md](https://github.com/RTAinJapan/wing-routing-monitor/blob/main/docs/wing-protocol.md) にまとめてある。
+WING 関連の作業の前に [docs/wing.md](docs/wing.md) を読むこと。
