@@ -88,9 +88,9 @@ export const spotify = async (nodecg: NodeCG) => {
 				err.response &&
 				err.response.statusCode === 429 &&
 				err.response.headers &&
-				err.response.headers["Retry-After"]
+				err.response.headers["retry-after"]
 			) {
-				const retryAfter = err.response.headers["Retry-After"];
+				const retryAfter = err.response.headers["retry-after"];
 				const retryInSeconds = parseInt(
 					(Array.isArray(retryAfter) ? retryAfter[0] : retryAfter) ?? "10",
 				);
