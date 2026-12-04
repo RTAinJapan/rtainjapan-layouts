@@ -1,8 +1,9 @@
-version: "3"
-
 services:
   nodecg:
-    image: ghcr.io/nodecg/nodecg:2
+    # 公式イメージ (ghcr.io/nodecg/nodecg:2) は Node 22 ベースのため、
+    # Node 26 で NodeCG v2 を動かす独自イメージをビルドして使う。
+    build: ./docker/nodecg
+    image: rtainjapan-layouts-nodecg:node26
     user: root
     command: sh -c "npm i --omit=dev && node --enable-source-maps ../.."
     working_dir: /opt/nodecg/bundles/rtainjapan-layouts
