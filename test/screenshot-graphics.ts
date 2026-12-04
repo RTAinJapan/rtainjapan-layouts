@@ -139,7 +139,7 @@ const reseed = async (page: Page, data: Record<string, unknown>) => {
 // arrives — capturing before that yields the wrong typeface (or tofu boxes
 // for Japanese glyphs). Force the faces to load, then wait for the set to
 // settle. Best-effort: never let font loading hang or fail the capture.
-const FONT_FAMILIES = ["M PLUS 1p", "Kiwi Maru", "Chivo"];
+const FONT_FAMILIES = ["M PLUS 1p", "Kiwi Maru", "Chivo", "Noto Sans JP"];
 const waitForFonts = async (page: Page) => {
 	try {
 		await page.evaluate(async (families: string[]) => {
