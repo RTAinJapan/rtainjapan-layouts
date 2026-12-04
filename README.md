@@ -4,6 +4,8 @@ This is the [NodeCG](http://github.com/nodecg/nodecg) bundle used for the stream
 
 ## Local development
 
+Node.js 26 or later is required.
+
 Start the development build server/watcher
 
 ```sh
@@ -22,6 +24,8 @@ Then create and configure cfg/nodecg.json and/or cfg/rtainjapan-layouts.json
 ```sh
 docker compose up
 ```
+
+The NodeCG image is built from `docker/nodecg/Dockerfile` (NodeCG v2 on Node.js 26) on the first run. Run `docker compose up --build` to rebuild it, e.g. to pick up a newer NodeCG 2.x release.
 
 ## Credits
 
