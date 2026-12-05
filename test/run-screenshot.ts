@@ -134,6 +134,87 @@ async function ensureLink(target: string, linkPath: string): Promise<void> {
 	}
 }
 
+// Entries of this repository the NodeCG host needs at runtime. Missing ones
+// (e.g. `extension` before it has been built) are skipped.
+const BUNDLE_ENTRIES = [
+	"package.json",
+	"configschema.json",
+	"schemas",
+	"graphics",
+	"dashboard",
+	"extension",
+	"shared",
+	"node_modules",
+];
+
+// Directories served through `nodecg.mount` in package.json (spotify-callback).
+function mountDirectories(): string[] {
+	const pkg = JSON.parse(
+		fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"),
+	) as {nodecg?: {mount?: Array<{directory?: unknown}>}};
+	return (pkg.nodecg?.mount ?? [])
+		.map((m) => m.directory)
+		.filter((d): d is string => typeof d === "string" && d.length > 0);
+}
+
+// Entries NodeCG checks with lstat, so they must be real directories too:
+// bundle-parser/extension.ts rejects a symlinked `extension` as "an illegal
+// file named extension". Their contents are linked one by one.
+const REAL_DIR_ENTRIES = ["extension"];
+
+// Make `dstDir` a real directory holding a link to each of `names` in
+// `srcDir`, removing anything else in it. `names` must exist in `srcDir`.
+async function ensureDirOfLinks(
+	srcDir: string,
+	dstDir: string,
+	names: string[],
+	realDirNames: string[] = [],
+): Promise<void> {
+	// Earlier runs may have left a symlink / junction (or a file) here.
+	// Remove it before touching the contents: fs.rm removes the link itself
+	// without following it, while readdir below must never run through a
+	// link into the repository.
+	const st = await fsp.lstat(dstDir).catch(() => null);
+	if (st && !st.isDirectory()) {
+		await fsp.rm(dstDir, {recursive: true, force: true});
+	}
+	await fsp.mkdir(dstDir, {recursive: true});
+
+	// Drop entries left by earlier runs that are no longer wanted or whose
+	// target is gone (e.g. extension/ was deleted). dstDir is a real directory
+	// we made, so these are links or ensureLink's copies, never source files.
+	for (const name of await fsp.readdir(dstDir)) {
+		if (!names.includes(name)) {
+			await fsp.rm(path.join(dstDir, name), {recursive: true, force: true});
+		}
+	}
+
+	for (const name of names) {
+		const src = path.join(srcDir, name);
+		const dst = path.join(dstDir, name);
+		if (realDirNames.includes(name) && fs.statSync(src).isDirectory()) {
+			await ensureDirOfLinks(src, dst, await fsp.readdir(src));
+		} else {
+			await ensureLink(src, dst);
+		}
+	}
+}
+
+// Register this repo as a bundle.
+//
+// The bundle directory itself must be a real directory, not a symlink:
+// NodeCG 2.6.4 finds a Replicant's schema by listing <root>/bundles with
+// readdirSync({withFileTypes: true}) and skipping entries whose Dirent is not
+// a directory (server-replicant.ts, getBundlePath). A symlinked bundle is a
+// symlink Dirent, so schemas/*.json were never applied (no defaults, no
+// validation). Link the individual entries inside a real directory instead.
+async function ensureBundleDir(bundleDir: string): Promise<void> {
+	const entries = [
+		...new Set([...BUNDLE_ENTRIES, ...mountDirectories()]),
+	].filter((name) => fs.existsSync(path.join(REPO_ROOT, name)));
+	await ensureDirOfLinks(REPO_ROOT, bundleDir, entries, REAL_DIR_ENTRIES);
+}
+
 // --- Bundle build ----------------------------------------------------------
 function ensureBundleBuild(): void {
 	const sharedDist = path.join(REPO_ROOT, "shared", "dist");
@@ -160,8 +241,7 @@ async function ensureCiHost(): Promise<void> {
 	await fsp.mkdir(path.join(HOST_DIR, "cfg"), {recursive: true});
 	await fsp.mkdir(path.join(HOST_DIR, "db"), {recursive: true});
 
-	// Register this repo as a bundle.
-	await ensureLink(REPO_ROOT, path.join(HOST_DIR, "bundles", BUNDLE_NAME));
+	await ensureBundleDir(path.join(HOST_DIR, "bundles", BUNDLE_NAME));
 
 	// NodeCG 2.6.4 ships templates under <root>/dist/{server,client}; mirror
 	// them into node_modules/nodecg/dist so the dashboard view resolves when
