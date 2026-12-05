@@ -352,7 +352,7 @@ const App = () => {
 	const onAir = useOnAir();
 
 	const video = pickVideo(assets, config?.activeVideo);
-	const markers = (video && config?.videos[video.sum]?.markers) || [];
+	const markers = config?.markers ?? [];
 	const videoSrc = video ? `${video.url}?sum=${video.sum}` : undefined;
 
 	const [value, setValue] = useState<number | null>(null);

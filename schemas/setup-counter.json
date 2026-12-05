@@ -28,20 +28,16 @@
 			"description": "再生する動画アセットの sum。空または見つからなければ先頭のアセット",
 			"default": ""
 		},
-		"videos": {
-			"type": "object",
-			"description": "動画アセットの sum ごとの目印 (秒) の登録",
-			"additionalProperties": {
-				"type": "object",
-				"additionalProperties": false,
-				"properties": {
-					"name": {"type": "string"},
-					"duration": {"type": "number"},
-					"markers": {"type": "array", "items": {"type": "number"}}
-				},
-				"required": ["name", "duration", "markers"]
-			},
-			"default": {}
+		"markers": {
+			"type": "array",
+			"description": "カウントタイミング (動画の再生位置、秒)。全動画で共通",
+			"items": {"type": "number"},
+			"default": []
+		},
+		"locked": {
+			"type": "boolean",
+			"description": "本番中に設定を変えないためのロック。ロック中はパネルから設定を変更できない",
+			"default": false
 		}
 	},
 	"required": [
@@ -49,6 +45,7 @@
 		"intervalSeconds",
 		"tolerance",
 		"activeVideo",
-		"videos"
+		"markers",
+		"locked"
 	]
 }
