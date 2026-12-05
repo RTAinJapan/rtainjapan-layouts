@@ -1,0 +1,376 @@
+// セットアップカウンターの設定パネル。
+// 開始日時・間隔の設定、再生する動画の選択、動画ごとの目印 (加算タイミング) の登録を行う。
+
+import "../styles/global";
+
+import {useEffect, useRef, useState} from "react";
+import moment from "moment";
+import {createTheme, ThemeProvider} from "@mui/material/styles";
+import CssBaseline from "@mui/material/CssBaseline";
+import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
+import Divider from "@mui/material/Divider";
+import MenuItem from "@mui/material/MenuItem";
+import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import {render} from "../../render";
+import {useReplicant} from "../../use-replicant";
+import {
+	estimateCount,
+	pickVideo,
+} from "../../graphics/components/setup-counter/logic";
+import type {SetupCounter} from "../../../nodecg/generated/setup-counter";
+
+const counterRep = nodecg.Replicant("setup-counter");
+
+type Video = SetupCounter["videos"][string];
+
+const update = (fn: (value: SetupCounter) => void) => {
+	if (counterRep.value) {
+		fn(counterRep.value);
+	}
+};
+
+const updateVideo = (sum: string, base: Video, fn: (video: Video) => Video) => {
+	update((value) => {
+		value.videos = {...value.videos, [sum]: fn(value.videos[sum] ?? base)};
+	});
+};
+
+const roundMs = (seconds: number) => Math.round(seconds * 1000) / 1000;
+
+const toLocalInput = (epoch: number) =>
+	epoch > 0 ? moment(epoch).format("YYYY-MM-DDTHH:mm:ss") : "";
+
+const fromLocalInput = (text: string) => {
+	if (!text) {
+		return 0;
+	}
+	const time = new Date(text).getTime();
+	return Number.isFinite(time) ? time : 0;
+};
+
+/** 入力途中の値で Replicant を更新しないよう、確定 (blur / Enter) 時に反映する数値欄 */
+const NumberField = ({
+	label,
+	value,
+	onCommit,
+	step,
+	min,
+	integer,
+}: {
+	label?: string;
+	value: number;
+	onCommit: (value: number) => void;
+	step?: number;
+	min?: number;
+	integer?: boolean;
+}) => {
+	const [text, setText] = useState(String(value));
+	const [prevValue, setPrevValue] = useState(value);
+	if (prevValue !== value) {
+		setPrevValue(value);
+		setText(String(value));
+	}
+
+	const commit = () => {
+		let parsed = Number(text);
+		if (text.trim() === "" || !Number.isFinite(parsed)) {
+			setText(String(value));
+			return;
+		}
+		if (integer) {
+			parsed = Math.round(parsed);
+		}
+		if (min !== undefined && parsed < min) {
+			parsed = min;
+		}
+		setText(String(parsed));
+		if (parsed !== value) {
+			onCommit(parsed);
+		}
+	};
+
+	return (
+		<TextField
+			label={label}
+			size='small'
+			type='number'
+			value={text}
+			onChange={(e) => {
+				setText(e.target.value);
+			}}
+			onBlur={commit}
+			onKeyDown={(e) => {
+				if (e.key === "Enter") {
+					commit();
+				}
+			}}
+			slotProps={{htmlInput: {step, min}}}
+			style={{width: 120}}
+		/>
+	);
+};
+
+const useNow = (intervalMs: number) => {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const interval = setInterval(() => {
+			setNow(Date.now());
+		}, intervalMs);
+		return () => {
+			clearInterval(interval);
+		};
+	}, [intervalMs]);
+	return now;
+};
+
+const Status = ({config}: {config: SetupCounter}) => {
+	const now = useNow(1000);
+	const estimate = estimateCount(now, config);
+	const state =
+		config.startTime <= 0
+			? "開始日時が未設定"
+			: now < config.startTime
+				? "開始前"
+				: "カウント中";
+	return (
+		<Stack direction='row' spacing={2} sx={{alignItems: "baseline"}}>
+			<Typography variant='h5'>{estimate.toLocaleString()}</Typography>
+			<Typography variant='body2' color='text.secondary'>
+				日時からの概算値 ({state})
+			</Typography>
+		</Stack>
+	);
+};
+
+const CountSettings = ({config}: {config: SetupCounter}) => {
+	return (
+		<Stack spacing={1.5}>
+			<Stack direction='row' spacing={1}>
+				<TextField
+					label='開始日時'
+					size='small'
+					type='datetime-local'
+					value={toLocalInput(config.startTime)}
+					onChange={(e) => {
+						update((value) => {
+							value.startTime = fromLocalInput(e.target.value);
+						});
+					}}
+					slotProps={{inputLabel: {shrink: true}, htmlInput: {step: 1}}}
+				/>
+			</Stack>
+			<Stack direction='row' spacing={1}>
+				<NumberField
+					label='1カウントの秒数'
+					value={config.intervalSeconds}
+					step={0.1}
+					min={0.1}
+					onCommit={(v) => {
+						update((value) => {
+							value.intervalSeconds = v;
+						});
+					}}
+				/>
+				<NumberField
+					label='許容幅'
+					value={config.tolerance}
+					integer
+					min={0}
+					onCommit={(v) => {
+						update((value) => {
+							value.tolerance = v;
+						});
+					}}
+				/>
+			</Stack>
+			<Typography variant='caption' color='text.secondary'>
+				許容幅:
+				動画の目印で加算するとき、概算値からこのカウント数以上は離れないように調整します。
+			</Typography>
+		</Stack>
+	);
+};
+
+const MarkerEditor = ({
+	config,
+	asset,
+}: {
+	config: SetupCounter;
+	asset: {sum: string; name: string; url: string};
+}) => {
+	const videoRef = useRef<HTMLVideoElement>(null);
+	const base: Video = {name: asset.name, duration: 0, markers: []};
+	const entry = config.videos[asset.sum];
+	const markers = entry?.markers ?? [];
+	const duration = entry?.duration ?? 0;
+
+	const setMarkers = (next: number[]) => {
+		const sorted = [...new Set(next.map(roundMs))].sort((a, b) => a - b);
+		updateVideo(asset.sum, base, (video) => ({...video, markers: sorted}));
+	};
+
+	const outOfRange = duration > 0 ? markers.filter((m) => m >= duration) : [];
+
+	return (
+		<Stack spacing={1.5}>
+			<video
+				ref={videoRef}
+				key={asset.sum}
+				src={`${asset.url}?sum=${asset.sum}`}
+				controls
+				muted
+				style={{width: "100%", background: "black"}}
+				onLoadedMetadata={(e) => {
+					const measured = e.currentTarget.duration;
+					if (Number.isFinite(measured) && measured > 0) {
+						const rounded = roundMs(measured);
+						if (entry?.duration !== rounded || entry?.name !== asset.name) {
+							updateVideo(asset.sum, base, (video) => ({
+								...video,
+								name: asset.name,
+								duration: rounded,
+							}));
+						}
+					}
+				}}
+			/>
+			<Stack direction='row' spacing={1} sx={{alignItems: "center"}}>
+				<Button
+					variant='contained'
+					onClick={() => {
+						const video = videoRef.current;
+						if (video) {
+							setMarkers([...markers, video.currentTime]);
+						}
+					}}
+				>
+					現在位置を目印に追加
+				</Button>
+				<Typography variant='body2' color='text.secondary'>
+					動画長 {duration > 0 ? `${duration.toFixed(3)}秒` : "測定中"} / 目印{" "}
+					{markers.length}個
+					{duration > 0 && markers.length > 0
+						? ` (平均 ${(duration / markers.length).toFixed(1)}秒ごと)`
+						: ""}
+				</Typography>
+			</Stack>
+			{markers.length === 0 && (
+				<Alert severity='warning'>
+					この動画には目印が未登録です。登録するまでは日時からの概算だけで表示します。
+				</Alert>
+			)}
+			{outOfRange.length > 0 && (
+				<Alert severity='error'>
+					動画の長さを超えている目印があります: {outOfRange.join(", ")}
+				</Alert>
+			)}
+			<Stack spacing={1}>
+				{markers.map((marker, index) => (
+					<Stack
+						key={`${index}-${marker}`}
+						direction='row'
+						spacing={1}
+						sx={{alignItems: "center"}}
+					>
+						<Typography variant='body2' style={{width: 32}}>
+							{index + 1}
+						</Typography>
+						<NumberField
+							value={marker}
+							step={0.01}
+							min={0}
+							onCommit={(v) => {
+								setMarkers(markers.map((m, i) => (i === index ? v : m)));
+							}}
+						/>
+						<Button
+							size='small'
+							onClick={() => {
+								const video = videoRef.current;
+								if (video) {
+									video.currentTime = marker;
+								}
+							}}
+						>
+							移動
+						</Button>
+						<Button
+							size='small'
+							color='error'
+							onClick={() => {
+								setMarkers(markers.filter((_, i) => i !== index));
+							}}
+						>
+							削除
+						</Button>
+					</Stack>
+				))}
+			</Stack>
+		</Stack>
+	);
+};
+
+const App = () => {
+	const config = useReplicant("setup-counter");
+	const assets = useReplicant("assets:setup-background-video");
+
+	if (!config) {
+		return null;
+	}
+
+	const asset = pickVideo(assets, config.activeVideo);
+
+	return (
+		<Stack spacing={2} style={{padding: 12}}>
+			<Status config={config} />
+			<Divider />
+			<Typography variant='subtitle2'>開始日時・間隔</Typography>
+			<CountSettings config={config} />
+			<Divider />
+			<Typography variant='subtitle2'>動画と目印</Typography>
+			{!asset ? (
+				<Alert severity='info'>
+					アセット「セットアップ背景動画」に動画をアップロードしてください。
+				</Alert>
+			) : (
+				<>
+					<TextField
+						select
+						size='small'
+						label='再生する動画'
+						value={asset.sum}
+						onChange={(e) => {
+							update((value) => {
+								value.activeVideo = e.target.value;
+							});
+						}}
+					>
+						{assets?.map((a) => (
+							<MenuItem key={a.sum} value={a.sum}>
+								{a.base}
+								{(config.videos[a.sum]?.markers.length ?? 0) > 0
+									? ` (目印 ${config.videos[a.sum]?.markers.length}個)`
+									: " (目印未登録)"}
+							</MenuItem>
+						))}
+					</TextField>
+					<MarkerEditor config={config} asset={asset} />
+				</>
+			)}
+		</Stack>
+	);
+};
+
+const theme = createTheme();
+
+render(
+	<>
+		<CssBaseline />
+		<ThemeProvider theme={theme}>
+			<App />
+		</ThemeProvider>
+	</>,
+);

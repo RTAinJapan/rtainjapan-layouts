@@ -32,6 +32,7 @@ import {AudioAssignment} from "./generated/audio-assignment";
 import {AudioConfig} from "./generated/audio-config";
 import {AudioStatus} from "./generated/audio-status";
 import {Ending} from "./generated/ending";
+import {SetupCounter} from "./generated/setup-counter";
 
 type Run = NonNullable<CurrentRun>;
 type Runner = Run["runners"][number];
@@ -92,6 +93,8 @@ type ReplicantMap = {
 	"audio-config": AudioConfig;
 	"audio-status": AudioStatus;
 	ending: Ending;
+	"setup-counter": SetupCounter;
+	"assets:setup-background-video": Assets[];
 };
 
 export type {

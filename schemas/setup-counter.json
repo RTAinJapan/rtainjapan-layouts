@@ -1,0 +1,54 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"additionalProperties": false,
+	"description": "セットアップ背景動画に重ねるカウンターの設定",
+	"properties": {
+		"startTime": {
+			"type": "number",
+			"description": "カウント開始日時 (epoch ms)。0 は未設定 (常に 0 を表示)",
+			"default": 0
+		},
+		"intervalSeconds": {
+			"type": "number",
+			"description": "1 カウントあたりの秒数 (日時からの概算に使う)",
+			"exclusiveMinimum": true,
+			"minimum": 0,
+			"default": 25
+		},
+		"tolerance": {
+			"type": "integer",
+			"description": "動画の目印で加算するとき、概算値から離れてよい最大カウント数",
+			"minimum": 0,
+			"default": 2
+		},
+		"activeVideo": {
+			"type": "string",
+			"description": "再生する動画アセットの sum。空または見つからなければ先頭のアセット",
+			"default": ""
+		},
+		"videos": {
+			"type": "object",
+			"description": "動画アセットの sum ごとの目印 (秒) の登録",
+			"additionalProperties": {
+				"type": "object",
+				"additionalProperties": false,
+				"properties": {
+					"name": {"type": "string"},
+					"duration": {"type": "number"},
+					"markers": {"type": "array", "items": {"type": "number"}}
+				},
+				"required": ["name", "duration", "markers"]
+			},
+			"default": {}
+		}
+	},
+	"required": [
+		"startTime",
+		"intervalSeconds",
+		"tolerance",
+		"activeVideo",
+		"videos"
+	]
+}
