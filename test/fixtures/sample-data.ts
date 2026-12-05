@@ -301,7 +301,8 @@ export const fixtures: Record<string, unknown> = {
 			content: "次回イベントは○月○日開催予定です。",
 		},
 	],
-	"playing-music": "Sample BGM - Sample Artist",
+	// 楽曲の送信元と同じ「アーティスト\n曲名」(\n はバックスラッシュと n の 2 文字) の形式
+	"playing-music": "Sample Artist\\nSample BGM",
 	"flash-warning": false,
 	"video-control": null,
 	"obs-status": {
