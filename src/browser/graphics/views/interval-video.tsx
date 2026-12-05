@@ -1,4 +1,5 @@
 import "modern-normalize/modern-normalize.css";
+import "../styles/google-fonts.css";
 
 import {useEffect} from "react";
 import {useReplicant} from "../../use-replicant";

@@ -1,4 +1,5 @@
 import "modern-normalize/modern-normalize.css";
+import "../styles/google-fonts.css";
 
 import {FC, useEffect, useRef, useState} from "react";
 import {FitText} from "../components/lib/fit-text";
