@@ -11,32 +11,26 @@ import type {SetupCounter} from "../../../../nodecg/generated/setup-counter";
 
 export type CounterConfig = Pick<
 	SetupCounter,
-	"startTime" | "endTime" | "intervalSeconds" | "tolerance"
+	"startTime" | "intervalSeconds" | "tolerance"
 >;
 
 type VideoAsset = {sum: string; name: string; url: string};
 
-const hasEnd = (config: CounterConfig) =>
-	config.endTime > 0 && config.endTime > config.startTime;
-
-/** 開始日時から求めた概算カウント (開始前は 0、終了後は終了時点の値で止まる) */
+/** 開始日時から求めた概算カウント (未設定・開始前は 0) */
 export const estimateCount = (now: number, config: CounterConfig) => {
 	if (config.startTime <= 0 || config.intervalSeconds <= 0) {
 		return 0;
 	}
-	const until = hasEnd(config) ? Math.min(now, config.endTime) : now;
-	const elapsed = until - config.startTime;
+	const elapsed = now - config.startTime;
 	if (elapsed <= 0) {
 		return 0;
 	}
 	return Math.floor(elapsed / (config.intervalSeconds * 1000));
 };
 
-/** 期間外 (未設定・開始前・終了後) は概算値より先に進めない */
+/** 未設定・開始前は概算値より先に進めない */
 const isCounting = (now: number, config: CounterConfig) =>
-	config.startTime > 0 &&
-	now >= config.startTime &&
-	!(hasEnd(config) && now >= config.endTime);
+	config.startTime > 0 && now >= config.startTime;
 
 /** シーンに出ていない間など、概算値に追従させるときの次の値 */
 export const followEstimate = (
@@ -69,16 +63,10 @@ export const countCrossedMarkers = (
 	markers: readonly number[],
 	prev: number,
 	cur: number,
-	duration: number,
-	offsetSeconds: number,
 ) => {
 	const wrapped = cur < prev;
 	let count = 0;
-	for (const marker of markers) {
-		let m = marker + offsetSeconds;
-		if (duration > 0 && Number.isFinite(duration)) {
-			m = ((m % duration) + duration) % duration;
-		}
+	for (const m of markers) {
 		if (wrapped ? m > prev || m <= cur : m > prev && m <= cur) {
 			count++;
 		}
@@ -96,7 +84,3 @@ export const pickVideo = <T extends VideoAsset>(
 	}
 	return assets.find((a) => a.sum === activeSum) ?? assets[0];
 };
-
-/** ゼロ埋め表示 */
-export const formatCount = (value: number, digits: number) =>
-	String(Math.max(0, Math.floor(value))).padStart(Math.max(1, digits), "0");

@@ -1,5 +1,5 @@
 // セットアップカウンターの設定パネル。
-// 期間・間隔の設定、再生する動画の選択、動画ごとの目印 (加算タイミング) の登録を行う。
+// 開始日時・間隔の設定、再生する動画の選択、動画ごとの目印 (加算タイミング) の登録を行う。
 
 import "../styles/global";
 
@@ -59,7 +59,6 @@ const NumberField = ({
 	step,
 	min,
 	integer,
-	width,
 }: {
 	label?: string;
 	value: number;
@@ -67,7 +66,6 @@ const NumberField = ({
 	step?: number;
 	min?: number;
 	integer?: boolean;
-	width?: number;
 }) => {
 	const [text, setText] = useState(String(value));
 	const [prevValue, setPrevValue] = useState(value);
@@ -110,7 +108,7 @@ const NumberField = ({
 				}
 			}}
 			slotProps={{htmlInput: {step, min}}}
-			style={{width: width ?? 120}}
+			style={{width: 120}}
 		/>
 	);
 };
@@ -136,9 +134,7 @@ const Status = ({config}: {config: SetupCounter}) => {
 			? "開始日時が未設定"
 			: now < config.startTime
 				? "開始前"
-				: config.endTime > config.startTime && now >= config.endTime
-					? "終了"
-					: "カウント中";
+				: "カウント中";
 	return (
 		<Stack direction='row' spacing={2} sx={{alignItems: "baseline"}}>
 			<Typography variant='h5'>{estimate.toLocaleString()}</Typography>
@@ -149,7 +145,7 @@ const Status = ({config}: {config: SetupCounter}) => {
 	);
 };
 
-const PeriodSettings = ({config}: {config: SetupCounter}) => {
+const CountSettings = ({config}: {config: SetupCounter}) => {
 	return (
 		<Stack spacing={1.5}>
 			<Stack direction='row' spacing={1}>
@@ -161,18 +157,6 @@ const PeriodSettings = ({config}: {config: SetupCounter}) => {
 					onChange={(e) => {
 						update((value) => {
 							value.startTime = fromLocalInput(e.target.value);
-						});
-					}}
-					slotProps={{inputLabel: {shrink: true}, htmlInput: {step: 1}}}
-				/>
-				<TextField
-					label='終了日時 (空欄なら終了なし)'
-					size='small'
-					type='datetime-local'
-					value={toLocalInput(config.endTime)}
-					onChange={(e) => {
-						update((value) => {
-							value.endTime = fromLocalInput(e.target.value);
 						});
 					}}
 					slotProps={{inputLabel: {shrink: true}, htmlInput: {step: 1}}}
@@ -201,22 +185,10 @@ const PeriodSettings = ({config}: {config: SetupCounter}) => {
 						});
 					}}
 				/>
-				<NumberField
-					label='タイミング補正 (ms)'
-					value={config.offsetMs}
-					step={10}
-					width={150}
-					onCommit={(v) => {
-						update((value) => {
-							value.offsetMs = v;
-						});
-					}}
-				/>
 			</Stack>
 			<Typography variant='caption' color='text.secondary'>
 				許容幅:
 				動画の目印で加算するとき、概算値からこのカウント数以上は離れないように調整します。
-				タイミング補正: 正の値で遅く、負の値で早く加算します。
 			</Typography>
 		</Stack>
 	);
@@ -355,8 +327,8 @@ const App = () => {
 		<Stack spacing={2} style={{padding: 12}}>
 			<Status config={config} />
 			<Divider />
-			<Typography variant='subtitle2'>期間・間隔</Typography>
-			<PeriodSettings config={config} />
+			<Typography variant='subtitle2'>開始日時・間隔</Typography>
+			<CountSettings config={config} />
 			<Divider />
 			<Typography variant='subtitle2'>動画と目印</Typography>
 			{!asset ? (

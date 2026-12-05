@@ -10,11 +10,6 @@
 			"description": "カウント開始日時 (epoch ms)。0 は未設定 (常に 0 を表示)",
 			"default": 0
 		},
-		"endTime": {
-			"type": "number",
-			"description": "カウント終了日時 (epoch ms)。0 は終了なし",
-			"default": 0
-		},
 		"intervalSeconds": {
 			"type": "number",
 			"description": "1 カウントあたりの秒数 (日時からの概算に使う)",
@@ -27,11 +22,6 @@
 			"description": "動画の目印で加算するとき、概算値から離れてよい最大カウント数",
 			"minimum": 0,
 			"default": 2
-		},
-		"offsetMs": {
-			"type": "number",
-			"description": "目印の時刻に足す補正値 (ms)。正で遅く、負で早く加算する",
-			"default": 0
 		},
 		"activeVideo": {
 			"type": "string",
@@ -56,10 +46,8 @@
 	},
 	"required": [
 		"startTime",
-		"endTime",
 		"intervalSeconds",
 		"tolerance",
-		"offsetMs",
 		"activeVideo",
 		"videos"
 	]
