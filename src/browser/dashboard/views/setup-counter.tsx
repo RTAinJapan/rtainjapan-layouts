@@ -133,14 +133,15 @@ const useNow = (intervalMs: number) => {
 };
 
 const Status = ({config}: {config: SetupCounter}) => {
+	// 開始日時を元に、概算値を算出
 	const now = useNow(1000);
 	const estimate = estimateCount(now, config);
 	return (
 		<Stack direction='row' spacing={2} sx={{alignItems: "baseline"}}>
-			<Typography variant='h5'>{estimate.toLocaleString()}</Typography>
 			<Typography variant='body2' color='text.secondary'>
-				日時からの概算値
+				概算：
 			</Typography>
+			<Typography variant='h5'>{estimate.toLocaleString()}</Typography>
 		</Stack>
 	);
 };
