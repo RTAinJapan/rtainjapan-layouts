@@ -195,6 +195,11 @@
 				"height": 1030
 			},
 			{
+				"file": "setup-counter.html",
+				"width": 1920,
+				"height": 1030
+			},
+			{
 				"file": "game.html",
 				"width": 1920,
 				"height": 1030
@@ -225,11 +230,6 @@
 				"width": 1920,
 				"height": 1080,
 				"singleInstance": true
-			},
-			{
-				"file": "setup-counter.html",
-				"width": 1920,
-				"height": 1030
 			}
 		],
 		"assetCategories": [
