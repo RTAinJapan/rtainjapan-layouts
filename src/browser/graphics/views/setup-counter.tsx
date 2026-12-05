@@ -26,6 +26,15 @@ const STORAGE_KEY = "rtainjapan-layouts:setup-counter";
 // この時間 動画のフレームが進まなければ、再生が止まっているとみなして概算値に追従する
 const STALL_MS = 2000;
 const TICK_MS = 500;
+// カウンターの表示 (1920x1080 基準)
+const DISPLAY = {
+	x: 1555,
+	y: 770,
+	width: 160,
+	fontSize: 44,
+	color: "#4a1f1f",
+	digits: 5,
+} as const;
 
 type Saved = {value: number; fingerprint: string};
 
@@ -227,8 +236,6 @@ const App = () => {
 		};
 	}, [videoSrc, commit]);
 
-	const display = config?.display;
-
 	return (
 		<div
 			ref={ref}
@@ -257,21 +264,21 @@ const App = () => {
 					}}
 				/>
 			)}
-			{display && value !== null && (
+			{value !== null && (
 				<TimerText
 					style={{
 						position: "absolute",
-						left: `${display.x}px`,
-						top: `${display.y}px`,
-						width: `${display.width}px`,
-						textAlign: display.align,
-						fontSize: `${display.fontSize}px`,
+						left: `${DISPLAY.x}px`,
+						top: `${DISPLAY.y}px`,
+						width: `${DISPLAY.width}px`,
+						textAlign: "center",
+						fontSize: `${DISPLAY.fontSize}px`,
 						lineHeight: 1,
-						color: display.color,
+						color: DISPLAY.color,
 						fontVariantNumeric: "tabular-nums",
 					}}
 				>
-					{formatCount(value, display.digits)}
+					{formatCount(value, DISPLAY.digits)}
 				</TimerText>
 			)}
 		</div>

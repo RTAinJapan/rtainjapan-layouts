@@ -38,24 +38,6 @@
 			"description": "再生する動画アセットの sum。空または見つからなければ先頭のアセット",
 			"default": ""
 		},
-		"display": {
-			"type": "object",
-			"additionalProperties": false,
-			"properties": {
-				"x": {"type": "number", "default": 1555},
-				"y": {"type": "number", "default": 770},
-				"width": {"type": "number", "default": 160},
-				"fontSize": {"type": "number", "default": 44},
-				"color": {"type": "string", "default": "#4a1f1f"},
-				"digits": {"type": "integer", "minimum": 1, "default": 5},
-				"align": {
-					"type": "string",
-					"enum": ["left", "center", "right"],
-					"default": "center"
-				}
-			},
-			"required": ["x", "y", "width", "fontSize", "color", "digits", "align"]
-		},
 		"videos": {
 			"type": "object",
 			"description": "動画アセットの sum ごとの目印 (秒) の登録",
@@ -79,7 +61,6 @@
 		"tolerance",
 		"offsetMs",
 		"activeVideo",
-		"display",
 		"videos"
 	]
 }
