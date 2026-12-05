@@ -1,0 +1,51 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"additionalProperties": false,
+	"description": "セットアップ背景動画に重ねるカウンターの設定",
+	"properties": {
+		"startTime": {
+			"type": "number",
+			"description": "カウント開始日時 (epoch ms)。0 は未設定 (常に 0 を表示)",
+			"default": 0
+		},
+		"intervalSeconds": {
+			"type": "number",
+			"description": "1 カウントあたりの秒数 (日時からの概算に使う)",
+			"exclusiveMinimum": true,
+			"minimum": 0,
+			"default": 25
+		},
+		"tolerance": {
+			"type": "integer",
+			"description": "動画の目印で加算するとき、概算値から離れてよい最大カウント数",
+			"minimum": 0,
+			"default": 2
+		},
+		"activeVideo": {
+			"type": "string",
+			"description": "再生する動画アセットの sum。空または見つからなければ先頭のアセット",
+			"default": ""
+		},
+		"markers": {
+			"type": "array",
+			"description": "カウントタイミング (動画の再生位置、秒)。全動画で共通",
+			"items": {"type": "number"},
+			"default": []
+		},
+		"locked": {
+			"type": "boolean",
+			"description": "本番中に設定を変えないためのロック。ロック中はパネルから設定を変更できない",
+			"default": false
+		}
+	},
+	"required": [
+		"startTime",
+		"intervalSeconds",
+		"tolerance",
+		"activeVideo",
+		"markers",
+		"locked"
+	]
+}

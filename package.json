@@ -178,11 +178,24 @@
 				"width": 4,
 				"headerColor": "#00BEBE",
 				"workspace": "2-misc"
+			},
+			{
+				"name": "setup-counter",
+				"title": "セットアップカウンター",
+				"file": "setup-counter.html",
+				"width": 4,
+				"headerColor": "#00BEBE",
+				"workspace": "2-misc"
 			}
 		],
 		"graphics": [
 			{
 				"file": "break.html",
+				"width": 1920,
+				"height": 1030
+			},
+			{
+				"file": "setup-counter.html",
 				"width": 1920,
 				"height": 1030
 			},
