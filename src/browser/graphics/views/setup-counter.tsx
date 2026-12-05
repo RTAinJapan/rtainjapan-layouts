@@ -6,6 +6,7 @@
 // 他のグラフィックやサーバー側には影響しない。
 
 import "modern-normalize/modern-normalize.css";
+import "../styles/google-fonts.css";
 
 import gsap, {Power2} from "gsap";
 import moment from "moment";
