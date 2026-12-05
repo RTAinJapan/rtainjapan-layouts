@@ -1,4 +1,5 @@
 import "modern-normalize/modern-normalize.css";
+import "../styles/google-fonts.css";
 
 import gsap, {Power2} from "gsap";
 import {BoldText, ThinText} from "../components/lib/text";

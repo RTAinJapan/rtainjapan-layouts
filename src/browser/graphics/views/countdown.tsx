@@ -1,4 +1,5 @@
 import "modern-normalize/modern-normalize.css";
+import "../styles/google-fonts.css";
 
 import {TimerText} from "../components/lib/text";
 import {Music} from "../components/music";

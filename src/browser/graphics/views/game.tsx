@@ -1,4 +1,5 @@
 import "modern-normalize/modern-normalize.css";
+import "../styles/google-fonts.css";
 
 import {render} from "../../render.js";
 import {SyncDisplayProvider} from "../components/nameplate/sync-display.js";
