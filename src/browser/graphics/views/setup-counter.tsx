@@ -1,22 +1,42 @@
-// セットアップ背景動画 + カウンター表示。
+// 背景動画とカウンター付きのセットアップ画面 (次のゲームなどは break.html と同じ表示から始める)。
 //
-// OBS ではセットアップシーンの背景 (メディアソース) の代わりにこのページを
-// ブラウザソースとして置き、その上に break.html を重ねる。
-// 使わないときは OBS から外すだけでよく、他のグラフィックやサーバー側には影響しない。
+// OBS ではセットアップシーンの背景のメディアソースと break.html の代わりに、
+// このページだけをブラウザソースとして置く。
+// 使わないときは break.html と背景のメディアソースに戻すだけでよく、
+// 他のグラフィックやサーバー側には影響しない。
 
 import "modern-normalize/modern-normalize.css";
 
-import {useCallback, useEffect, useRef, useState} from "react";
+import gsap, {Power2} from "gsap";
+import moment from "moment";
+import {
+	type CSSProperties,
+	Fragment,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import {render} from "../../render.js";
 import {useReplicant} from "../../use-replicant";
+import {Run} from "../../../nodecg/replicants";
 import {useFitViewport} from "../components/lib/use-fit-viewport";
-import {TimerText} from "../components/lib/text";
+import {BoldText, ThinText} from "../components/lib/text";
+import {useCurrentRun, useEnding, useSchedule} from "../components/lib/hooks";
+import {newlineString} from "../components/lib/util";
+import {EventLogo} from "../components/event-logo";
+import {DonationMessage} from "../components/donation-message";
+import {Music} from "../components/music";
+import {FanArtTweet} from "../components/fan-art-tweet.js";
+import nextGameBar from "../images/next_line.svg";
+import nextGameSpacer from "../images/next_spacer.svg";
+import setupShade from "../images/setup_shade.svg";
+import {setup} from "../styles/colors";
 import {
 	advanceOnMarker,
 	countCrossedMarkers,
 	estimateCount,
 	followEstimate,
-	formatCount,
 	pickVideo,
 	type CounterConfig,
 } from "../components/setup-counter/logic";
@@ -26,20 +46,29 @@ const STORAGE_KEY = "rtainjapan-layouts:setup-counter";
 // この時間 動画のフレームが進まなければ、再生が止まっているとみなして概算値に追従する
 const STALL_MS = 2000;
 const TICK_MS = 500;
-// カウンターの表示 (1920x1080 基準)
-const DISPLAY = {
-	x: 1555,
-	y: 770,
-	width: 160,
-	fontSize: 44,
+// カウンターの見た目。位置・サイズ・色・フォント・縁取りはここだけで変える。
+// 位置はページ左上基準。背景動画は 1920x1080 のまま上端に合わせて置き、下 50px (オムニバーの下) は切る。
+const COUNTER_STYLE: CSSProperties = {
+	position: "absolute",
+	left: "1555px",
+	top: "770px",
+	width: "160px",
+	textAlign: "center",
+	lineHeight: 1,
+	whiteSpace: "nowrap",
+	fontVariantNumeric: "tabular-nums",
+	fontFamily: "'Chivo', sans-serif",
+	fontWeight: 700,
+	fontSize: "44px",
 	color: "#4a1f1f",
-	digits: 5,
-} as const;
+	// 縁取り (例: "2px #ffffff")。0 で縁取りなし
+	WebkitTextStroke: "0",
+};
 
 type Saved = {value: number; fingerprint: string};
 
 const fingerprintOf = (config: CounterConfig) =>
-	`${config.startTime}:${config.endTime}:${config.intervalSeconds}`;
+	`${config.startTime}:${config.intervalSeconds}`;
 
 const loadSaved = (): Saved | null => {
 	try {
@@ -66,6 +95,226 @@ const save = (saved: Saved) => {
 	} catch {
 		// 保存できなくても表示は続ける
 	}
+};
+
+const Spacer = () => <img src={nextGameSpacer} width={50} height={60}></img>;
+
+const Upcoming = () => {
+	const currentRun = useCurrentRun();
+	const schedule = useSchedule();
+	const ending = useEnding();
+
+	// 閉幕表示中 (最後のゲームの次) は「次のゲーム」表示をまるごと消す (#768)。
+	if (!currentRun || !schedule || ending) {
+		return null;
+	}
+
+	const currrentRunIndex = currentRun.index;
+
+	const nextRun = currentRun;
+	const upcomingRuns = schedule?.slice(
+		currrentRunIndex + 1,
+		currrentRunIndex + 3,
+	);
+
+	let now = moment();
+	now.add(nextRun.setupDuration);
+	now.add(nextRun.runDuration);
+	const calcStartTime = (run: Run) => {
+		const startTime = now.format("HH:mm");
+		now.add(run.setupDuration);
+		now.add(run.runDuration);
+		return startTime;
+	};
+
+	return (
+		<div
+			style={{
+				position: "absolute",
+				left: "100px",
+				top: "230px",
+				display: "grid",
+				gridTemplateRows: "30px 10px 100px repeat(auto-fill, 60px 30px)",
+				alignContent: "start",
+				justifyContent: "stretch",
+				alignItems: "center",
+				textShadow: "0 0 10px rgb(0,0,0)",
+			}}
+		>
+			<BoldText style={{fontSize: "24px"}}>次のゲーム</BoldText>
+			<div>{/* empty */}</div>
+			<div
+				style={{
+					display: "grid",
+					gridTemplateColumns: "50px 1fr",
+					gridTemplateAreas: "70px 30px",
+					alignItems: "center",
+				}}
+			>
+				<img
+					src={nextGameBar}
+					style={{gridRow: "1 / 3", gridColumn: "1 / 2"}}
+				></img>
+				<BoldText
+					style={{fontSize: "40px", gridRow: "1 / 2", gridColumn: "2 / 3"}}
+				>
+					{newlineString(nextRun.title)}
+				</BoldText>
+				<ThinText
+					style={{fontSize: "22px", gridRow: "2 / 3", gridColumn: "2 / 3"}}
+				>
+					{/* カテゴリ名は文字が小さいので改行はしない */}
+					{nextRun.category?.replace(/\\n/g, "")} - Runner:{" "}
+					{nextRun.runners.map((r) => r.name).join(", ")}
+				</ThinText>
+			</div>
+			<Spacer></Spacer>
+			{upcomingRuns.map((run) => {
+				return (
+					<Fragment key={run.pk}>
+						<div
+							style={{
+								fontSize: "22px",
+								display: "grid",
+								gridTemplateColumns: "100px 1fr",
+							}}
+						>
+							<ThinText>{calcStartTime(run)} ~</ThinText>
+							<ThinText>
+								{/* Trackerの段階で改行文字を入れてもいいようにしておく */}
+								{run.title.replace(/\\n/g, "")} -{" "}
+								{run.category?.replace(/\\n/g, "")}
+							</ThinText>
+						</div>
+						<Spacer></Spacer>
+					</Fragment>
+				);
+			})}
+		</div>
+	);
+};
+
+const Camera = () => {
+	return (
+		<div
+			style={{
+				width: "528px",
+				height: "328px",
+				position: "absolute",
+				left: "30px",
+				top: "672px",
+				borderStyle: "solid",
+				borderWidth: "4px",
+				borderRadius: "0",
+				placeSelf: "stretch",
+				display: "grid",
+				placeContent: "stretch",
+				placeItems: "stretch",
+			}}
+		></div>
+	);
+};
+
+/** 背景左側の影 */
+const GradientOverlay = () => {
+	return (
+		<img
+			src={setupShade}
+			style={{
+				position: "absolute",
+				width: "800px",
+				height: "1080px",
+				overflow: "hidden",
+			}}
+		></img>
+	);
+};
+
+const PopupContainer = () => {
+	const donationRef = useRef(null);
+	const fanArtRef = useRef(null);
+
+	const transitionDonationTimeline = useCallback(() => {
+		const tl = gsap.timeline();
+		tl.to(donationRef.current, {
+			opacity: 1,
+			duration: 0.6,
+			ease: Power2.easeOut,
+		});
+		tl.to(
+			donationRef.current,
+			{
+				opacity: 0,
+				duration: 0.6,
+				ease: Power2.easeOut,
+			},
+			"+=20",
+		);
+		return tl;
+	}, []);
+
+	const transitionFanArtTimeline = useCallback(() => {
+		const tl = gsap.timeline();
+		tl.to(fanArtRef.current, {
+			opacity: 1,
+			duration: 1,
+			ease: Power2.easeOut,
+		});
+		tl.to(
+			fanArtRef.current,
+			{
+				opacity: 0,
+				duration: 1,
+				ease: Power2.easeOut,
+			},
+			"+=20",
+		);
+		return tl;
+	}, []);
+
+	return (
+		<div
+			style={{
+				position: "absolute",
+				top: "80px",
+				left: "1340px",
+				width: "480px",
+				display: "grid",
+			}}
+		>
+			<div
+				ref={donationRef}
+				style={{
+					position: "absolute",
+					padding: "0px 30px",
+					borderColor: setup.frameBorder,
+					borderRadius: "20px",
+					background: setup.frameBg,
+					willChange: "transform",
+					opacity: 0,
+				}}
+			>
+				<DonationMessage
+					setup
+					onShow={transitionDonationTimeline}
+				></DonationMessage>
+			</div>
+			<div
+				ref={fanArtRef}
+				style={{
+					position: "absolute",
+					padding: "0px 30px",
+					borderColor: setup.frameBorder,
+					borderRadius: "20px",
+					background: setup.frameBg,
+					willChange: "transform",
+					opacity: 0,
+				}}
+			>
+				<FanArtTweet onShow={transitionFanArtTimeline} />
+			</div>
+		</div>
+	);
 };
 
 /**
@@ -132,7 +381,7 @@ const App = () => {
 	}, []);
 
 	// 初期値: 同じ設定で保存した値があれば (概算値 + 許容幅を上限に) 引き継ぐ。
-	// 期間や間隔の設定が変わったら概算値から数え直す。
+	// 開始日時や間隔の設定が変わったら概算値から数え直す。
 	const fingerprint = config ? fingerprintOf(config) : null;
 	const appliedFingerprintRef = useRef<string | null>(null);
 	useEffect(() => {
@@ -198,13 +447,7 @@ const App = () => {
 				lastFrameAtRef.current = now;
 				const current = configRef.current;
 				if (onAirRef.current && current && valueRef.current !== null) {
-					const crossed = countCrossedMarkers(
-						markersRef.current,
-						prev,
-						time,
-						element.duration,
-						current.offsetMs / 1000,
-					);
+					const crossed = countCrossedMarkers(markersRef.current, prev, time);
 					let next = valueRef.current;
 					for (let i = 0; i < crossed; i++) {
 						next = advanceOnMarker(next, now, current);
@@ -242,8 +485,9 @@ const App = () => {
 			style={{
 				position: "absolute",
 				width: "1920px",
-				height: "1080px",
+				height: "1030px",
 				overflow: "hidden",
+				color: setup.text,
 			}}
 		>
 			{videoSrc && (
@@ -257,30 +501,23 @@ const App = () => {
 					playsInline
 					style={{
 						position: "absolute",
-						inset: 0,
-						width: "100%",
-						height: "100%",
+						left: 0,
+						top: 0,
+						width: "1920px",
+						height: "1080px",
 						objectFit: "contain",
 					}}
 				/>
 			)}
-			{value !== null && (
-				<TimerText
-					style={{
-						position: "absolute",
-						left: `${DISPLAY.x}px`,
-						top: `${DISPLAY.y}px`,
-						width: `${DISPLAY.width}px`,
-						textAlign: "center",
-						fontSize: `${DISPLAY.fontSize}px`,
-						lineHeight: 1,
-						color: DISPLAY.color,
-						fontVariantNumeric: "tabular-nums",
-					}}
-				>
-					{formatCount(value, DISPLAY.digits)}
-				</TimerText>
-			)}
+			<GradientOverlay></GradientOverlay>
+			<EventLogo
+				style={{position: "absolute", left: "15px", top: "15px"}}
+			></EventLogo>
+			<Upcoming></Upcoming>
+			<Camera></Camera>
+			<Music></Music>
+			<PopupContainer></PopupContainer>
+			{value !== null && <div style={COUNTER_STYLE}>{value}</div>}
 		</div>
 	);
 };
