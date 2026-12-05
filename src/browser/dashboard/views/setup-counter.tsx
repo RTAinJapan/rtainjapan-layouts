@@ -225,27 +225,21 @@ const PeriodSettings = ({config}: {config: SetupCounter}) => {
 const MarkerEditor = ({
 	config,
 	asset,
-	registeredSums,
 }: {
 	config: SetupCounter;
 	asset: {sum: string; name: string; url: string};
-	registeredSums: string[];
 }) => {
 	const videoRef = useRef<HTMLVideoElement>(null);
 	const base: Video = {name: asset.name, duration: 0, markers: []};
 	const entry = config.videos[asset.sum];
 	const markers = entry?.markers ?? [];
 	const duration = entry?.duration ?? 0;
-	const [copyFrom, setCopyFrom] = useState("");
 
 	const setMarkers = (next: number[]) => {
 		const sorted = [...new Set(next.map(roundMs))].sort((a, b) => a - b);
 		updateVideo(asset.sum, base, (video) => ({...video, markers: sorted}));
 	};
 
-	const copyCandidates = registeredSums.filter(
-		(sum) => sum !== asset.sum && (config.videos[sum]?.markers.length ?? 0) > 0,
-	);
 	const outOfRange = duration > 0 ? markers.filter((m) => m >= duration) : [];
 
 	return (
@@ -343,135 +337,6 @@ const MarkerEditor = ({
 					</Stack>
 				))}
 			</Stack>
-			{copyCandidates.length > 0 && (
-				<Stack direction='row' spacing={1} sx={{alignItems: "center"}}>
-					<TextField
-						select
-						size='small'
-						label='他の動画の目印をコピー'
-						value={copyFrom}
-						onChange={(e) => {
-							setCopyFrom(e.target.value);
-						}}
-						style={{minWidth: 240}}
-					>
-						{copyCandidates.map((sum) => (
-							<MenuItem key={sum} value={sum}>
-								{config.videos[sum]?.name} ({sum.slice(0, 7)})
-							</MenuItem>
-						))}
-					</TextField>
-					<Button
-						disabled={!copyFrom}
-						onClick={() => {
-							const source = config.videos[copyFrom];
-							if (
-								source &&
-								(markers.length === 0 ||
-									window.confirm(
-										"登録済みの目印を上書きします。よろしいですか？",
-									))
-							) {
-								setMarkers(source.markers);
-							}
-						}}
-					>
-						コピー
-					</Button>
-				</Stack>
-			)}
-			{markers.length > 0 && (
-				<div>
-					<Button
-						size='small'
-						color='error'
-						onClick={() => {
-							if (
-								window.confirm(
-									"この動画の目印をすべて削除します。よろしいですか？",
-								)
-							) {
-								setMarkers([]);
-							}
-						}}
-					>
-						目印をすべて削除
-					</Button>
-				</div>
-			)}
-		</Stack>
-	);
-};
-
-const DisplaySettings = ({config}: {config: SetupCounter}) => {
-	const {display} = config;
-	const set = <K extends keyof SetupCounter["display"]>(
-		key: K,
-		v: SetupCounter["display"][K],
-	) => {
-		update((value) => {
-			value.display = {...value.display, [key]: v};
-		});
-	};
-	return (
-		<Stack spacing={1.5}>
-			<Stack direction='row' spacing={1}>
-				<NumberField
-					label='X'
-					value={display.x}
-					onCommit={(v) => set("x", v)}
-				/>
-				<NumberField
-					label='Y'
-					value={display.y}
-					onCommit={(v) => set("y", v)}
-				/>
-				<NumberField
-					label='幅'
-					value={display.width}
-					min={0}
-					onCommit={(v) => set("width", v)}
-				/>
-			</Stack>
-			<Stack direction='row' spacing={1}>
-				<NumberField
-					label='文字サイズ'
-					value={display.fontSize}
-					min={1}
-					onCommit={(v) => set("fontSize", v)}
-				/>
-				<NumberField
-					label='桁数'
-					value={display.digits}
-					integer
-					min={1}
-					onCommit={(v) => set("digits", v)}
-				/>
-				<TextField
-					select
-					size='small'
-					label='揃え'
-					value={display.align}
-					onChange={(e) => {
-						set("align", e.target.value as SetupCounter["display"]["align"]);
-					}}
-					style={{width: 120}}
-				>
-					<MenuItem value='left'>左</MenuItem>
-					<MenuItem value='center'>中央</MenuItem>
-					<MenuItem value='right'>右</MenuItem>
-				</TextField>
-				<TextField
-					size='small'
-					label='色'
-					type='color'
-					value={display.color}
-					onChange={(e) => {
-						set("color", e.target.value);
-					}}
-					style={{width: 80}}
-				/>
-			</Stack>
 		</Stack>
 	);
 };
@@ -485,8 +350,6 @@ const App = () => {
 	}
 
 	const asset = pickVideo(assets, config.activeVideo);
-	const assetSums = new Set(assets?.map((a) => a.sum));
-	const registeredSums = Object.keys(config.videos);
 
 	return (
 		<Stack spacing={2} style={{padding: 12}}>
@@ -522,22 +385,9 @@ const App = () => {
 							</MenuItem>
 						))}
 					</TextField>
-					<MarkerEditor
-						config={config}
-						asset={asset}
-						registeredSums={registeredSums}
-					/>
-					{registeredSums.some((sum) => !assetSums.has(sum)) && (
-						<Typography variant='caption' color='text.secondary'>
-							削除・差し替え済みの動画の登録も残っています
-							(上の「コピー」で流用できます)。
-						</Typography>
-					)}
+					<MarkerEditor config={config} asset={asset} />
 				</>
 			)}
-			<Divider />
-			<Typography variant='subtitle2'>表示位置 (1920x1080 基準)</Typography>
-			<DisplaySettings config={config} />
 		</Stack>
 	);
 };
