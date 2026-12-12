@@ -299,8 +299,6 @@ const App = () => {
 
 	// ボタンの下に出す補足
 	const noteOf = (key: SceneKey): string => {
-		if (key === "credit") return "A卓・B卓を下げて BGM を上げる";
-		if (key === "last") return "音は変えない";
 		if (key === "video") {
 			return video
 				? "終わると自動でセットアップへ戻ります"
