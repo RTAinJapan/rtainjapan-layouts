@@ -16,6 +16,8 @@ import type {SceneSwitch} from "../nodecg/generated/scene-switch";
  *   video   : 幕間動画              → 動画の音声
  *   cameraA : カメラ (A 卓を映す)   → A 卓の音をまとめたストリップ
  *   cameraB : カメラ (B 卓を映す)   → B 卓の音をまとめたストリップ
+ *   credit  : エンドクレジット      → BGM (スティンガーではなくフェードで切り替える)
+ *   last    : 最後の告知画像        → (音は変えない。シーンだけを切り替える)
  *
  * カメラは A 卓・B 卓で同じシーンを使う。どちらの卓を映すかは、シーンの中の
  * 映像ソースの表示 / 非表示で切り替える (シーンを切り替える直前に行う)。
@@ -28,6 +30,10 @@ import type {SceneSwitch} from "../nodecg/generated/scene-switch";
  *   2. 中 (transition)  : OBS のシーンを切り替え、トランジションの間に A 卓 / B 卓を上げ下げする
  *   3. 後 (after)       : トランジションの映像が終わってから BGM を上げる。動画から離れたときは
  *                         動画の音声を下げる。動画へ切り替えたときは、ここで再生を始める
+ *
+ * 使われるトランジションは OBS で選ばれているもの。ただしシーンに「トランジションの上書き」が
+ * 設定されていれば、そのシーンへ切り替えるときはそちらが使われる (OBS の機能)。
+ * クレジットは、切替の直前にこの上書きを設定して、いつもフェードで切り替わるようにする。
  *
  * 2 の時間はトランジションに合わせる:
  *   - フェードなど時間を設定できるトランジション: その時間
@@ -49,13 +55,16 @@ type Phase = SceneSwitch["phase"];
 type StripKey = "music" | "deckA" | "deckB" | "video";
 
 // 切替先で上げるストリップ
-const STRIP_OF_SCENE: Record<SceneKey, StripKey> = {
+const STRIP_OF_SCENE: Record<SceneKey, StripKey | null> = {
 	setup: "music",
 	deckA: "deckA",
 	deckB: "deckB",
 	video: "video",
 	cameraA: "deckA",
 	cameraB: "deckB",
+	credit: "music",
+	// 直前のシーンの音をそのまま引き継ぐ
+	last: null,
 };
 
 const STRIP_LABEL: Record<StripKey, string> = {
@@ -114,6 +123,13 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		video: obsConfig?.videoSceneName ?? "動画再生",
 		cameraA: cameraSceneName,
 		cameraB: cameraSceneName,
+		credit: obsConfig?.creditSceneName ?? "Credit",
+		last: obsConfig?.lastSceneName ?? "Last(告知",
+	};
+	// クレジットへ切り替えるときに使うトランジション。名前を空にすると上書きを設定しない
+	const creditTransition = {
+		name: obsConfig?.creditTransitionName ?? "フェード",
+		durationMs: obsConfig?.creditTransitionDurationMs ?? 1000,
 	};
 	// カメラのシーンの中にある、それぞれの卓の映像ソース
 	const cameraSources = {
@@ -145,6 +161,9 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			transition: [],
 			after: [],
 		};
+		const up = STRIP_OF_SCENE[target];
+		// 音を変えない切替先では、どのフェーダーにも触らない
+		if (up === null) return plan;
 		const cfg = configRep.value?.sceneFade;
 		if (!cfg?.enabled) return plan;
 		if (!configRep.value?.address?.trim()) {
@@ -153,7 +172,6 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			);
 			return plan;
 		}
-		const up = STRIP_OF_SCENE[target];
 		const upTarget = cfg.strips?.[up]?.target;
 		if (!upTarget) {
 			warnings.push(
@@ -276,8 +294,29 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		report("before");
 
 		const allRamps = [...plan.before, ...plan.transition, ...plan.after];
+		// クレジットはフェードで切り替える。OBS のシーンにトランジションの上書きを
+		// 設定しておくと、そのシーンへの切替にだけ使われ、ほかの切替には影響しない
+		if (target === "credit" && creditTransition.name) {
+			try {
+				await obs.setSceneTransitionOverride(
+					sceneNames.credit,
+					creditTransition.name,
+					creditTransition.durationMs,
+				);
+			} catch (error: unknown) {
+				if (!alive()) return;
+				abort(
+					`クレジットのトランジション「${creditTransition.name}」を設定できませんでした (${
+						error instanceof Error ? error.message : String(error)
+					})`,
+				);
+				return;
+			}
+			if (!alive()) return;
+		}
+
 		const [transition, levels] = await Promise.all([
-			obs.getTransition().catch((error: unknown) => {
+			obs.getTransition(sceneNames[target]).catch((error: unknown) => {
 				log.warn("Failed to get the current transition:", error);
 				return null;
 			}),

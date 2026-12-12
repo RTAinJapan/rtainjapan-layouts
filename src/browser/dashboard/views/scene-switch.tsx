@@ -9,7 +9,14 @@ import {
 	ThemeProvider,
 	type PaletteColorOptions,
 } from "@mui/material/styles";
-import {blueGrey, green, lightBlue, orange, purple} from "@mui/material/colors";
+import {
+	blueGrey,
+	brown,
+	green,
+	lightBlue,
+	orange,
+	purple,
+} from "@mui/material/colors";
 import Button from "@mui/material/Button";
 import {ColoredButton} from "../components/lib/colored-button";
 import {useReplicant} from "../../use-replicant";
@@ -24,12 +31,16 @@ type SceneKey = NonNullable<SceneSwitch["target"]>;
 
 const obsConfig = nodecg.bundleConfig.obs;
 
-const scenes: Array<{
+type SceneButton = {
 	key: SceneKey;
 	label: string;
 	sceneName: string;
 	color: PaletteColorOptions;
-}> = [
+	// 押したときに確認する文言。イベント中に誤って押すと困るもの (終了時にしか使わないもの) に付ける
+	confirm?: string;
+};
+
+const scenes: SceneButton[] = [
 	{
 		key: "setup",
 		label: "セットアップ",
@@ -53,6 +64,25 @@ const scenes: Array<{
 		label: "B卓開始",
 		sceneName: obsConfig?.deckBSceneName ?? "Game B",
 		color: lightBlue,
+	},
+];
+
+// イベントの終わりにだけ使うシーン。普段のボタンとは分けて置く
+const endingScenes: SceneButton[] = [
+	{
+		key: "credit",
+		label: "クレジット",
+		sceneName: obsConfig?.creditSceneName ?? "Credit",
+		color: brown,
+		confirm:
+			"クレジットにフェードで切り替えます。A卓・B卓の音を下げ、BGM を上げます。よろしいですか?",
+	},
+	{
+		key: "last",
+		label: "最後の告知",
+		sceneName: obsConfig?.lastSceneName ?? "Last(告知",
+		color: brown,
+		confirm: "最後の告知に切り替えます (音は変えません)。よろしいですか?",
 	},
 ];
 
@@ -135,10 +165,45 @@ const App = () => {
 
 	// ボタンの下に出す補足
 	const noteOf = (key: SceneKey): string => {
+		if (key === "credit") return "A卓・B卓を下げて BGM を上げる";
+		if (key === "last") return "音は変えない";
 		if (key === "video") return videoName ?? "動画が選択されていません";
 		if (key === "deckA" && currentDeck === "A") return "現在のゲームの卓";
 		if (key === "deckB" && currentDeck === "B") return "現在のゲームの卓";
 		return "";
+	};
+
+	const sceneButton = (scene: SceneButton) => {
+		const onProgram = obsConnected && currentScene === scene.sceneName;
+		return (
+			<div key={scene.key} style={{minWidth: 0}}>
+				<ColoredButton
+					color={scene.color}
+					ButtonProps={{
+						fullWidth: true,
+						size: "large",
+						// 表示中のシーンは押せない代わりに枠で示す
+						variant: onProgram ? "outlined" : "contained",
+						disabled:
+							!obsConnected ||
+							running ||
+							onProgram ||
+							(scene.key === "video" && !video),
+						style: buttonStyle,
+						onClick: () => {
+							if (scene.confirm && !confirm(scene.confirm)) return;
+							setChoosingCamera(false);
+							nodecg.sendMessage("scene:switch", scene.key);
+						},
+					}}
+				>
+					{onProgram ? `${scene.label} (表示中)` : scene.label}
+				</ColoredButton>
+				<div style={noteStyle} title={noteOf(scene.key)}>
+					{noteOf(scene.key)}
+				</div>
+			</div>
+		);
 	};
 
 	return (
@@ -162,37 +227,7 @@ const App = () => {
 						gap: 8,
 					}}
 				>
-					{scenes.map((scene) => {
-						const onProgram = obsConnected && currentScene === scene.sceneName;
-						return (
-							<div key={scene.key} style={{minWidth: 0}}>
-								<ColoredButton
-									color={scene.color}
-									ButtonProps={{
-										fullWidth: true,
-										size: "large",
-										// 表示中のシーンは押せない代わりに枠で示す
-										variant: onProgram ? "outlined" : "contained",
-										disabled:
-											!obsConnected ||
-											running ||
-											onProgram ||
-											(scene.key === "video" && !video),
-										style: buttonStyle,
-										onClick: () => {
-											setChoosingCamera(false);
-											nodecg.sendMessage("scene:switch", scene.key);
-										},
-									}}
-								>
-									{onProgram ? `${scene.label} (表示中)` : scene.label}
-								</ColoredButton>
-								<div style={noteStyle} title={noteOf(scene.key)}>
-									{noteOf(scene.key)}
-								</div>
-							</div>
-						);
-					})}
+					{scenes.map(sceneButton)}
 					{choosingCamera ? (
 						<>
 							{cameraChoices.map((choice) => (
@@ -256,6 +291,26 @@ const App = () => {
 							<div style={noteStyle}>押したあとに A卓 / B卓 を選びます</div>
 						</div>
 					)}
+				</div>
+				<div
+					style={{
+						fontSize: 12,
+						opacity: 0.7,
+						margin: "8px 0 4px",
+						paddingTop: 8,
+						borderTop: "1px solid #ccc",
+					}}
+				>
+					イベント終了時
+				</div>
+				<div
+					style={{
+						display: "grid",
+						gridTemplateColumns: "1fr 1fr",
+						gap: 8,
+					}}
+				>
+					{endingScenes.map(sceneButton)}
 				</div>
 				<div style={{height: 4, marginTop: 4}}>
 					{running && <LinearProgress />}

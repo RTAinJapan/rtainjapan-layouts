@@ -39,8 +39,17 @@ export type ObsTransition = {
 
 export type ObsController = {
 	isConnected: () => boolean;
-	/** OBS で選ばれているシーントランジション */
-	getTransition: () => Promise<ObsTransition>;
+	/**
+	 * そのシーンへ切り替えるときに使われるトランジション。シーンにトランジションの
+	 * 上書きが設定されていればそれ、なければ OBS で選ばれているもの
+	 */
+	getTransition: (sceneName: string) => Promise<ObsTransition>;
+	/** そのシーンへ切り替えるときだけ使うトランジションを設定する (トランジションの上書き) */
+	setSceneTransitionOverride: (
+		sceneName: string,
+		transitionName: string,
+		durationMs: number,
+	) => Promise<void>;
 	/** プログラムのシーンを切り替える。OBS で選ばれているトランジションが使われる */
 	setProgramScene: (sceneName: string) => Promise<void>;
 	/** シーンの中のソースを表示 / 非表示にする */
@@ -188,7 +197,7 @@ export const setupObs = (nodecg: NodeCG): ObsController | null => {
 
 	return {
 		isConnected: () => connected,
-		getTransition: async () => {
+		getTransition: async (sceneName) => {
 			const t = await withTimeout(
 				obs.call("GetCurrentSceneTransition"),
 				"GetCurrentSceneTransition",
@@ -199,7 +208,7 @@ export const setupObs = (nodecg: NodeCG): ObsController | null => {
 			const point = settings["transition_point"];
 			const pointType = settings["tp_type"] ?? STINGER_POINT_TIME;
 			const stinger = t.transitionKind === "obs_stinger_transition";
-			return {
+			const current: ObsTransition = {
 				name: t.transitionName,
 				durationMs,
 				stinger,
@@ -212,6 +221,50 @@ export const setupObs = (nodecg: NodeCG): ObsController | null => {
 				measuredTotalMs:
 					transitionDurationsRep.value?.[t.transitionName] ?? null,
 			};
+
+			// シーンにトランジションの上書きがあれば、切替にはそちらが使われる。
+			// 上書きがなければ名前も時間も null が返る (型定義では string / number)
+			const override = (await withTimeout(
+				obs.call("GetSceneSceneTransitionOverride", {sceneName}),
+				"GetSceneSceneTransitionOverride",
+			)) as {transitionName: string | null; transitionDuration: number | null};
+			if (!override.transitionName) return current;
+			const overrideMs = override.transitionDuration ?? current.durationMs;
+			if (override.transitionName === current.name) {
+				return current.durationMs === null
+					? current
+					: {...current, durationMs: overrideMs};
+			}
+			const {transitions} = await withTimeout(
+				obs.call("GetSceneTransitionList"),
+				"GetSceneTransitionList",
+			);
+			const entry = transitions.find(
+				(tr) => tr["transitionName"] === override.transitionName,
+			);
+			return {
+				name: override.transitionName,
+				durationMs: entry?.["transitionFixed"] === true ? null : overrideMs,
+				stinger: entry?.["transitionKind"] === "obs_stinger_transition",
+				// 上書きに使うスティンガーの設定は取得できない。長さは実測値に頼る
+				cutPointMs: null,
+				measuredTotalMs:
+					transitionDurationsRep.value?.[override.transitionName] ?? null,
+			};
+		},
+		setSceneTransitionOverride: async (
+			sceneName,
+			transitionName,
+			durationMs,
+		) => {
+			await withTimeout(
+				obs.call("SetSceneSceneTransitionOverride", {
+					sceneName,
+					transitionName,
+					transitionDuration: durationMs,
+				}),
+				"SetSceneSceneTransitionOverride",
+			);
 		},
 		setProgramScene: async (sceneName) => {
 			await withTimeout(

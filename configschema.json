@@ -16,6 +16,15 @@
 				"deckBSceneName": {"type": "string", "default": "Game B"},
 				"videoSceneName": {"type": "string", "default": "動画再生"},
 				"cameraSceneName": {"type": "string", "default": "Camera Only"},
+				"creditSceneName": {"type": "string", "default": "Credit"},
+				"creditTransitionName": {"type": "string", "default": "フェード"},
+				"creditTransitionDurationMs": {
+					"type": "number",
+					"minimum": 50,
+					"maximum": 20000,
+					"default": 1000
+				},
+				"lastSceneName": {"type": "string", "default": "Last(告知"},
 				"cameraDeckASourceName": {
 					"type": "string",
 					"default": "INPUT - Game A"

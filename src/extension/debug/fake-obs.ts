@@ -5,6 +5,8 @@
 //     メッセージは MessagePack (obs-websocket-js の既定) と JSON のどちらでも受ける
 //   - GetCurrentProgramScene / SetCurrentProgramScene / GetCurrentSceneTransition
 //   - GetSceneItemId / SetSceneItemEnabled (カメラのシーンで映す卓を切り替える用)
+//   - GetSceneTransitionList / GetSceneSceneTransitionOverride /
+//     SetSceneSceneTransitionOverride (シーンごとのトランジションの上書き)
 //   - GetRecordStatus / StartRecord / StopRecord (自動録画用)
 //   - イベント CurrentProgramSceneChanged / SceneTransitionStarted / SceneTransitionEnded /
 //     SceneTransitionVideoEnded / RecordStateChanged
@@ -27,7 +29,7 @@ const USAGE = `Usage: npx tsx src/extension/debug/fake-obs.ts [options]
 
 Options:
   --port <port>        待ち受けポート (既定 4455)
-  --scenes <a,b,...>   シーン名をカンマ区切りで (既定 "Setup,Game A,Game B,動画再生,Camera Only")
+  --scenes <a,b,...>   シーン名をカンマ区切りで (既定 "Setup,Game A,Game B,動画再生,Camera Only,Credit,Last(告知")
   --items <spec>       シーンの中のソース (既定 "Camera Only:INPUT - Game A,INPUT - Game B")
                        "<シーン>:<ソース>,<ソース>" の形で、; で区切って複数書ける。
                        最初のソースだけが表示された状態で始まる
@@ -46,7 +48,7 @@ const {values: opts} = (() => {
 				port: {type: "string", default: "4455"},
 				scenes: {
 					type: "string",
-					default: "Setup,Game A,Game B,動画再生,Camera Only",
+					default: "Setup,Game A,Game B,動画再生,Camera Only,Credit,Last(告知",
 				},
 				items: {
 					type: "string",
@@ -137,7 +139,46 @@ let transition: Transition = initialTransition;
 let recording = false;
 let transitionTimers: NodeJS.Timeout[] = [];
 
-const TRANSITION_NAME = {fade: "Fade", cut: "Cut", stinger: "Stinger"} as const;
+// OBS を日本語で使ったときの、組み込みのトランジションの名前に合わせる
+const TRANSITION_NAME = {
+	fade: "フェード",
+	cut: "カット",
+	stinger: "Stinger",
+} as const;
+const TRANSITION_KIND = {
+	fade: "fade_transition",
+	cut: "cut_transition",
+	stinger: "obs_stinger_transition",
+} as const;
+
+// シーンごとのトランジションの上書き。そのシーンへ切り替えるときだけ使われる
+const overrides = new Map<
+	string,
+	{transitionName: string; durationMs: number | null}
+>();
+
+// そのシーンへ切り替えるときに使われるトランジション
+const transitionTo = (sceneName: string): Transition => {
+	const override = overrides.get(sceneName);
+	if (!override) return transition;
+	const kind = (Object.keys(TRANSITION_NAME) as Array<Transition["kind"]>).find(
+		(k) => TRANSITION_NAME[k] === override.transitionName,
+	);
+	if (kind === "fade") {
+		return {
+			kind,
+			durationMs:
+				override.durationMs ??
+				(transition.kind === "fade" ? transition.durationMs : 300),
+		};
+	}
+	if (kind === "stinger") {
+		return transition.kind === "stinger"
+			? transition
+			: {kind, cutMs: 3000, totalMs: 4000};
+	}
+	return {kind: "cut"};
+};
 
 const describeTransition = (t: Transition): string =>
 	t.kind === "fade"
@@ -185,11 +226,16 @@ const setScene = (sceneName: string) => {
 	for (const t of transitionTimers) clearTimeout(t);
 	const from = currentScene;
 	currentScene = sceneName;
+	const used = transitionTo(sceneName);
 	const data = {
-		transitionName: TRANSITION_NAME[transition.kind],
+		transitionName: TRANSITION_NAME[used.kind],
 		transitionUuid: "fake-transition",
 	};
-	log(`scene: "${from}" -> "${sceneName}" (${describeTransition(transition)})`);
+	log(
+		`scene: "${from}" -> "${sceneName}" (${describeTransition(used)}${
+			overrides.has(sceneName) ? ", scene override" : ""
+		})`,
+	);
 	emit("SceneTransitionStarted", INTENT.transitions, data);
 	emit("CurrentProgramSceneChanged", INTENT.scenes, {
 		sceneName,
@@ -198,13 +244,12 @@ const setScene = (sceneName: string) => {
 	// スティンガーでは SceneTransitionEnded が切替点、SceneTransitionVideoEnded が
 	// 映像の終わりに出る。ほかは両方とも終わりに出る
 	const endedMs =
-		transition.kind === "fade"
-			? transition.durationMs
-			: transition.kind === "stinger"
-				? transition.cutMs
+		used.kind === "fade"
+			? used.durationMs
+			: used.kind === "stinger"
+				? used.cutMs
 				: 0;
-	const videoEndedMs =
-		transition.kind === "stinger" ? transition.totalMs : endedMs;
+	const videoEndedMs = used.kind === "stinger" ? used.totalMs : endedMs;
 	transitionTimers = [
 		setTimeout(() => {
 			emit("SceneTransitionEnded", INTENT.transitions, data);
@@ -309,16 +354,78 @@ const handleRequest = (
 			);
 			return {ok: true};
 		}
+		case "GetSceneTransitionList":
+			return {
+				ok: true,
+				data: {
+					currentSceneTransitionName: TRANSITION_NAME[transition.kind],
+					currentSceneTransitionUuid: "fake-transition",
+					currentSceneTransitionKind: TRANSITION_KIND[transition.kind],
+					transitions: (
+						Object.keys(TRANSITION_NAME) as Array<Transition["kind"]>
+					).map((kind) => ({
+						transitionName: TRANSITION_NAME[kind],
+						transitionUuid: `fake-${kind}`,
+						transitionKind: TRANSITION_KIND[kind],
+						transitionFixed: kind !== "fade",
+						transitionConfigurable: kind === "stinger",
+					})),
+				},
+			};
+		case "GetSceneSceneTransitionOverride": {
+			const override = overrides.get(String(requestData?.["sceneName"]));
+			return {
+				ok: true,
+				data: {
+					transitionName: override?.transitionName ?? null,
+					transitionDuration: override?.durationMs ?? null,
+				},
+			};
+		}
+		case "SetSceneSceneTransitionOverride": {
+			const sceneName = String(requestData?.["sceneName"]);
+			const name = requestData?.["transitionName"];
+			const duration = requestData?.["transitionDuration"];
+			if (!scenes.includes(sceneName)) {
+				return {
+					ok: false,
+					code: 600, // ResourceNotFound
+					comment: `No source was found by the name of \`${sceneName}\`.`,
+				};
+			}
+			if (
+				typeof name === "string" &&
+				!Object.values<string>(TRANSITION_NAME).includes(name)
+			) {
+				return {
+					ok: false,
+					code: 600, // ResourceNotFound
+					comment: `No scene transition was found by the name of \`${name}\`.`,
+				};
+			}
+			if (typeof name !== "string") {
+				overrides.delete(sceneName);
+				log(`override: "${sceneName}" cleared`);
+				return {ok: true};
+			}
+			overrides.set(sceneName, {
+				transitionName: name,
+				durationMs: typeof duration === "number" ? duration : null,
+			});
+			log(
+				`override: "${sceneName}" uses "${name}"${
+					typeof duration === "number" ? ` ${duration}ms` : ""
+				}`,
+			);
+			return {ok: true};
+		}
 		case "GetCurrentSceneTransition":
 			return {
 				ok: true,
 				data: {
 					transitionName: TRANSITION_NAME[transition.kind],
 					transitionUuid: "fake-transition",
-					transitionKind:
-						transition.kind === "stinger"
-							? "obs_stinger_transition"
-							: `${transition.kind}_transition`,
+					transitionKind: TRANSITION_KIND[transition.kind],
 					transitionFixed: transition.kind !== "fade",
 					transitionDuration:
 						transition.kind === "fade" ? transition.durationMs : null,
@@ -448,6 +555,12 @@ const runCommand = (line: string): string => {
 			return [
 				`scene: "${currentScene}" (scenes: ${scenes.join(", ")})`,
 				`transition: ${describeTransition(transition)}`,
+				...[...overrides].map(
+					([sceneName, o]) =>
+						`override for "${sceneName}": ${o.transitionName}${
+							o.durationMs === null ? "" : ` ${o.durationMs}ms`
+						}`,
+				),
 				...[...sceneItems].map(
 					([sceneName, items]) =>
 						`items in "${sceneName}": ${items
