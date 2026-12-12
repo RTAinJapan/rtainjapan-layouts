@@ -18,6 +18,9 @@ import {
 	purple,
 } from "@mui/material/colors";
 import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import LockIcon from "@mui/icons-material/Lock";
+import LockOpenIcon from "@mui/icons-material/LockOpen";
 import {ColoredButton} from "../components/lib/colored-button";
 import {useReplicant} from "../../use-replicant";
 import {render} from "../../render";
@@ -26,6 +29,10 @@ import type {SceneSwitch} from "../../../nodecg/generated/scene-switch";
 // OBS のシーン・WING のフェーダー・幕間動画をまとめて切り替えるパネル。
 // 実際の処理は extension (src/extension/scene-switch.ts) が行う。
 // ここでは切替先を送り、OBS の現在のシーンと切替の結果を表示するだけ。
+//
+// 押すとすぐ配信に出るので、誤って触っても動かないようロックを設ける。
+// 開いた直後はロックされていて、右上の鍵ボタンで解除している間だけボタンを押せる。
+// 切替を 1 回行うと、またロックがかかる。
 
 type SceneKey = NonNullable<SceneSwitch["target"]>;
 
@@ -149,6 +156,18 @@ const App = () => {
 	const assignment = useReplicant("audio-assignment");
 	// カメラのボタンを押して、映す卓を選んでいる途中か
 	const [choosingCamera, setChoosingCamera] = useState(false);
+	// ロック中はどのボタンも押せない。このパネルを開いている画面ごとの状態
+	const [locked, setLocked] = useState(true);
+
+	const lock = () => {
+		setLocked(true);
+		setChoosingCamera(false);
+	};
+	// 切替を指示する。続けて誤って押さないよう、指示したらロックする
+	const switchTo = (key: SceneKey) => {
+		lock();
+		nodecg.sendMessage("scene:switch", key);
+	};
 
 	const obsConnected = Boolean(currentScene);
 	const running = status?.running ?? false;
@@ -186,6 +205,7 @@ const App = () => {
 						// 表示中のシーンは押せない代わりに枠で示す
 						variant: onProgram ? "outlined" : "contained",
 						disabled:
+							locked ||
 							!obsConnected ||
 							running ||
 							onProgram ||
@@ -193,8 +213,7 @@ const App = () => {
 						style: buttonStyle,
 						onClick: () => {
 							if (scene.confirm && !confirm(scene.confirm)) return;
-							setChoosingCamera(false);
-							nodecg.sendMessage("scene:switch", scene.key);
+							switchTo(scene.key);
 						},
 					}}
 				>
@@ -210,16 +229,39 @@ const App = () => {
 	return (
 		<ThemeProvider theme={theme}>
 			<div style={{padding: 8}}>
-				<div style={{fontSize: 13, marginBottom: 8}}>
-					{obsConnected ? (
-						<>
-							OBS のシーン: <b>{currentScene}</b>
-						</>
-					) : (
-						<span style={{color: "#d32f2f"}}>
-							OBS に接続していません (切り替えられません)
-						</span>
-					)}
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: 8,
+						fontSize: 13,
+						marginBottom: 8,
+					}}
+				>
+					<div style={{flex: 1, minWidth: 0}}>
+						{obsConnected ? (
+							<>
+								OBS のシーン: <b>{currentScene}</b>
+							</>
+						) : (
+							<span style={{color: "#d32f2f"}}>
+								OBS に接続していません (切り替えられません)
+							</span>
+						)}
+					</div>
+					<span style={{color: locked ? "inherit" : "#ed6c02"}}>
+						{locked ? "ロック中" : "解除中 (ボタンを押せます)"}
+					</span>
+					<IconButton
+						size='small'
+						color={locked ? "default" : "warning"}
+						title={locked ? "ロックを解除する" : "ロックする"}
+						aria-label={locked ? "ロックを解除する" : "ロックする"}
+						aria-pressed={!locked}
+						onClick={() => (locked ? setLocked(false) : lock())}
+					>
+						{locked ? <LockIcon /> : <LockOpenIcon />}
+					</IconButton>
 				</div>
 				<div
 					style={{
@@ -239,12 +281,12 @@ const App = () => {
 											fullWidth: true,
 											size: "large",
 											disabled:
-												!obsConnected || running || cameraDeck === choice.deck,
+												locked ||
+												!obsConnected ||
+												running ||
+												cameraDeck === choice.deck,
 											style: buttonStyle,
-											onClick: () => {
-												setChoosingCamera(false);
-												nodecg.sendMessage("scene:switch", choice.key);
-											},
+											onClick: () => switchTo(choice.key),
 										}}
 									>
 										カメラ: {choice.deck}卓
@@ -280,7 +322,7 @@ const App = () => {
 									size: "large",
 									// 表示中でも、映す卓を変えられるように押せるままにする
 									variant: onCamera ? "outlined" : "contained",
-									disabled: !obsConnected || running,
+									disabled: locked || !obsConnected || running,
 									style: buttonStyle,
 									onClick: () => setChoosingCamera(true),
 								}}
