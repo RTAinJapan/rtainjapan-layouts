@@ -103,42 +103,77 @@ const fadeToText = (fade?: SceneFade): FadeText => {
 	};
 };
 
-// 入力を解釈する。直せない入力があれば、その内容を文字列で返す
-const parseFade = (text: FadeText): SceneFade | string => {
-	const standaloneFadeMs = Number(text.standaloneFadeMs);
-	const fallbackDurationMs = Number(text.fallbackDurationMs);
-	if (
-		text.standaloneFadeMs.trim() === "" ||
-		text.fallbackDurationMs.trim() === "" ||
-		!(standaloneFadeMs >= 0) ||
-		!(fallbackDurationMs >= 0)
-	) {
-		return "フェード時間は 0 以上の数値で入力してください";
-	}
+// 入力欄を指す名前。エラーのある欄を赤くするのに使う
+type FadeField =
+	| "standaloneFadeMs"
+	| "fallbackDurationMs"
+	| `${StripKey}.target`
+	| `${StripKey}.levelDb`;
+type FadeError = {field: FadeField; message: string};
+
+// 入力を解釈する。直せない入力があれば、どの欄が何で駄目かをすべて返す
+const parseFade = (
+	text: FadeText,
+): {value: SceneFade; errors: []} | {value: null; errors: FadeError[]} => {
+	const errors: FadeError[] = [];
+	const time = (
+		field: "standaloneFadeMs" | "fallbackDurationMs",
+		label: string,
+	) => {
+		const ms = Number(text[field]);
+		if (text[field].trim() === "" || !(ms >= 0)) {
+			errors.push({
+				field,
+				message: `${label}: 0 以上の数値で入力してください`,
+			});
+		}
+		return ms;
+	};
+	const standaloneFadeMs = time("standaloneFadeMs", "BGM・動画のフェード時間");
+	const fallbackDurationMs = time(
+		"fallbackDurationMs",
+		"トランジションの長さが不明なとき",
+	);
 	const strips = {} as NonNullable<SceneFade["strips"]>;
 	for (const {key, label} of stripRows) {
 		const target = text.strips[key].target.trim().toLowerCase();
 		const levelDb = Number(text.strips[key].levelDb);
 		if (target !== "" && !STRIP_PATTERN.test(target)) {
-			return `${label}: ストリップは ch/37 や bus/5 のように入力してください`;
+			errors.push({
+				field: `${key}.target`,
+				message: `${label}: ストリップは ch/37 や bus/5 のように入力してください`,
+			});
 		}
 		if (
 			text.strips[key].levelDb.trim() === "" ||
 			!(levelDb >= -144 && levelDb <= 10)
 		) {
-			return `${label}: 既定値は -144 〜 10 (dB) で入力してください`;
+			errors.push({
+				field: `${key}.levelDb`,
+				message: `${label}: 既定値は -144 〜 10 (dB) で入力してください`,
+			});
 		}
 		strips[key] = {target, levelDb};
 	}
+	if (errors.length > 0) return {value: null, errors};
 	return {
-		enabled: text.enabled,
-		standaloneFadeMs,
-		fallbackDurationMs,
-		fadeInCurve: text.fadeInCurve,
-		fadeOutCurve: text.fadeOutCurve,
-		strips,
+		value: {
+			enabled: text.enabled,
+			standaloneFadeMs,
+			fallbackDurationMs,
+			fadeInCurve: text.fadeInCurve,
+			fadeOutCurve: text.fadeOutCurve,
+			strips,
+		},
+		errors: [],
 	};
 };
+
+// エラーのある入力欄の見た目。枠を赤くする (大きさは変えない)
+const inputStyle = (invalid: boolean): React.CSSProperties => ({
+	width: "100%",
+	...(invalid ? {outline: "2px solid #ef4444", outlineOffset: -1} : {}),
+});
 
 const ConnectionSettings = ({
 	value,
@@ -374,10 +409,13 @@ const DeckTemplates = ({
 const SceneFadeSettings = ({
 	text,
 	edit,
+	invalid,
 	onChange,
 }: {
 	text: FadeText;
 	edit: boolean;
+	// エラーのある入力欄
+	invalid: ReadonlySet<FadeField>;
 	onChange: (text: FadeText) => void;
 }) => {
 	const setStrip = (
@@ -463,7 +501,8 @@ const SceneFadeSettings = ({
 							value={text.strips[row.key].target}
 							disabled={!edit}
 							placeholder='ch/37'
-							style={{width: "100%"}}
+							aria-invalid={invalid.has(`${row.key}.target`)}
+							style={inputStyle(invalid.has(`${row.key}.target`))}
 							onChange={(e) =>
 								setStrip(row.key, {target: e.currentTarget.value})
 							}
@@ -473,7 +512,8 @@ const SceneFadeSettings = ({
 							inputMode='decimal'
 							value={text.strips[row.key].levelDb}
 							disabled={!edit}
-							style={{width: "100%"}}
+							aria-invalid={invalid.has(`${row.key}.levelDb`)}
+							style={inputStyle(invalid.has(`${row.key}.levelDb`))}
 							onChange={(e) =>
 								setStrip(row.key, {levelDb: e.currentTarget.value})
 							}
@@ -504,7 +544,8 @@ const SceneFadeSettings = ({
 							inputMode='numeric'
 							value={text[field]}
 							disabled={!edit}
-							style={{width: "100%"}}
+							aria-invalid={invalid.has(field)}
+							style={inputStyle(invalid.has(field))}
 							onChange={(e) =>
 								onChange({...text, [field]: e.currentTarget.value})
 							}
@@ -522,7 +563,9 @@ const App = () => {
 	const [draft, setDraft] = useState<AudioConfig>({});
 	const [decksText, setDecksText] = useState<DecksText>(decksToText());
 	const [fadeText, setFadeText] = useState<FadeText>(fadeToText());
-	const [error, setError] = useState("");
+	// 確定に失敗したら、直るまで入力のエラーを出し続ける
+	const [showErrors, setShowErrors] = useState(false);
+	const fadeErrors = edit && showErrors ? parseFade(fadeText).errors : [];
 
 	// 非編集中は replicant の最新値をドラフトに同期する。
 	// 編集中は外部更新でドラフトを上書きしない。
@@ -539,9 +582,9 @@ const App = () => {
 		setDecksText((t) => ({...t, [d]: {...t[d], [kind]: value}}));
 
 	const confirm = () => {
-		const sceneFade = parseFade(fadeText);
-		if (typeof sceneFade === "string") {
-			setError(sceneFade);
+		const {value: sceneFade} = parseFade(fadeText);
+		if (!sceneFade) {
+			setShowErrors(true);
 			return;
 		}
 		// 既知のキーだけで構築して書き込む。draft をそのまま展開すると、
@@ -572,7 +615,7 @@ const App = () => {
 			sceneFade,
 		};
 		configRep.value = cleaned;
-		setError("");
+		setShowErrors(false);
 		setEdit(false);
 	};
 
@@ -580,7 +623,7 @@ const App = () => {
 		setDraft(config ?? {});
 		setDecksText(decksToText(config?.decks));
 		setFadeText(fadeToText(config?.sceneFade));
-		setError("");
+		setShowErrors(false);
 		setEdit(false);
 	};
 
@@ -616,15 +659,19 @@ const App = () => {
 					</IconButton>
 				)}
 			</div>
-			{error && (
-				<div style={{color: "#f87171", fontSize: 12, marginBottom: 8}}>
-					{error}
+			{/* 入力のエラーは、どの欄のものでもここにまとめて出す。該当の欄は赤枠にする */}
+			{fadeErrors.length > 0 && (
+				<div style={{color: "#ef4444", fontSize: 12, marginBottom: 8}}>
+					{fadeErrors.map((e) => (
+						<div key={e.field}>{e.message}</div>
+					))}
 				</div>
 			)}
 			<ConnectionSettings value={value} edit={edit} onPatch={patch} />
 			<SceneFadeSettings
 				text={edit ? fadeText : fadeToText(config?.sceneFade)}
 				edit={edit}
+				invalid={new Set(fadeErrors.map((e) => e.field))}
 				onChange={setFadeText}
 			/>
 			<DeckTemplates
