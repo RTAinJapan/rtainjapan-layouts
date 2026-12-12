@@ -1,0 +1,58 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"additionalProperties": false,
+	"description": "ダッシュボードからのシーン切替 (OBS のシーン + WING のフェーダー + 幕間動画) の進行状況",
+	"properties": {
+		"running": {
+			"type": "boolean",
+			"description": "切替の途中 (フェーダーの確認が終わるまで) なら true"
+		},
+		"phase": {
+			"type": "string",
+			"enum": ["idle", "before", "transition", "after"],
+			"description": "before: トランジションの前のフェード (BGM を下げる等) / transition: OBS のトランジション中 / after: トランジションの後のフェード (BGM を上げる等)"
+		},
+		"target": {
+			"type": ["string", "null"],
+			"enum": ["setup", "deckA", "deckB", "video", null],
+			"description": "最後に要求された切替先"
+		},
+		"startedAt": {
+			"type": ["number", "null"],
+			"description": "OBS がシーン切替を受け付けた時刻 (epoch ms)。まだなら null"
+		},
+		"durationMs": {
+			"type": "number",
+			"description": "トランジションの長さの見込み (ms)"
+		},
+		"error": {
+			"type": ["string", "null"],
+			"description": "切替を中止した理由。中止していなければ null"
+		},
+		"warnings": {
+			"type": "array",
+			"items": {"type": "string"},
+			"description": "切替は行ったが確認が必要なこと"
+		}
+	},
+	"required": [
+		"running",
+		"phase",
+		"target",
+		"startedAt",
+		"durationMs",
+		"error",
+		"warnings"
+	],
+	"default": {
+		"running": false,
+		"phase": "idle",
+		"target": null,
+		"startedAt": null,
+		"durationMs": 0,
+		"error": null,
+		"warnings": []
+	}
+}

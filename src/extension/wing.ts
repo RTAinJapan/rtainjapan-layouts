@@ -1,6 +1,7 @@
 import net from "net";
 import dgram from "dgram";
 import {NodeCG} from "./nodecg";
+import {oscActual, oscRead, parseOsc, type OscMessage} from "./lib/osc";
 
 /**
  * BEHRINGER WING と通信して audio activity を判定し `audio-active` replicant を
@@ -58,65 +59,6 @@ import {NodeCG} from "./nodecg";
  *          レベルは実 dB、on / mute は 0|1。
  *   - チャンネルは 1 始まり (`/ch/25/...`)。バイナリ メーターの 0 始まりとは別系統。
  */
-
-// ---- OSC ヘルパ -------------------------------------------------
-const oscString = (str: string): Buffer => {
-	const buf = Buffer.from(str + "\0");
-	const pad = (4 - (buf.length % 4)) % 4;
-	return Buffer.concat([buf, Buffer.alloc(pad)]);
-};
-
-// OSC 値読み取り用パケット (引数なし、タグは "," のみ)
-const oscRead = (addr: string): Buffer =>
-	Buffer.concat([oscString(addr), oscString(",")]);
-
-type OscMessage = {addr: string; args: Array<number | string>};
-
-// 受信 OSC メッセージのパース (単一メッセージ前提。bundle は未対応)
-const parseOsc = (msg: Buffer): OscMessage | null => {
-	if (msg.length < 4 || msg[0] !== 0x2f /* '/' */) return null;
-	let i = 0;
-	while (i < msg.length && msg[i] !== 0) i++;
-	const addr = msg.toString("ascii", 0, i);
-	i = (i + 4) & ~3;
-	if (i >= msg.length || msg[i] !== 0x2c /* ',' */) return {addr, args: []};
-	const tagStart = i;
-	while (i < msg.length && msg[i] !== 0) i++;
-	const tags = msg.toString("ascii", tagStart, i);
-	i = (i + 4) & ~3;
-
-	const args: Array<number | string> = [];
-	for (let t = 1; t < tags.length; t++) {
-		const tag = tags[t];
-		if (tag === "f") {
-			if (i + 4 > msg.length) break;
-			args.push(msg.readFloatBE(i));
-			i += 4;
-		} else if (tag === "i") {
-			if (i + 4 > msg.length) break;
-			args.push(msg.readInt32BE(i));
-			i += 4;
-		} else if (tag === "s") {
-			let j = i;
-			while (j < msg.length && msg[j] !== 0) j++;
-			args.push(msg.toString("ascii", i, j));
-			i = (j + 4) & ~3;
-		} else {
-			break; // 未対応タグが来たら以降は読めない
-		}
-	}
-	return {addr, args};
-};
-
-// WING は OSC 値を [文字列, 正規化float, 実値] の 3 引数で返す。
-// 比較に使うのは実値 (dB / 0|1) なので、最後の数値引数を採用する。
-const oscActual = (m: OscMessage): number | undefined => {
-	for (let i = m.args.length - 1; i >= 0; i--) {
-		const a = m.args[i];
-		if (typeof a === "number") return a;
-	}
-	return undefined;
-};
 
 // ---- ネイティブ プロトコル (channel 3 = meters) ヘルパ ----------
 // フレーム: 0xdf 0xd3 で channel 3 に切替。token は Table 4 (公式 p.94)。

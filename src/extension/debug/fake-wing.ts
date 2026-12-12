@@ -4,6 +4,8 @@
 //   - TCP (既定 2222) のネイティブ プロトコル channel 3 でメーター要求を受け、
 //     約 20Hz で UDP にバイナリ メーターパケットを送る
 //   - UDP (既定 2223) の OSC で /ch/N/$mute, $fdr, main/M/{on,lvl} の問い合わせに答える
+//   - OSC で /ch/N/fdr などに値を書くとフェーダーが動く (wing-fader.ts のフェード用)。
+//     aux / bus / main / mtx / dca のフェーダーとミュートも同じように読み書きできる
 //
 // 起動:
 //   npx tsx src/extension/debug/fake-wing.ts [options]
@@ -118,6 +120,16 @@ const channels: ChannelState[] = Array.from({length: CHANNEL_COUNT}, () => ({
 
 // ch は 1 始まり
 const chState = (ch: number): ChannelState | undefined => channels[ch - 1];
+
+// チャンネル以外のストリップ。フェーダーとミュートだけ持つ (メーターは無音)
+const STRIP_COUNTS = {aux: 8, bus: 16, main: 4, mtx: 8, dca: 16} as const;
+type StripState = {mute: number; fdr: number};
+const strips = new Map<string, StripState>();
+for (const [kind, count] of Object.entries(STRIP_COUNTS)) {
+	for (let n = 1; n <= count; n++) {
+		strips.set(`${kind}/${n}`, {mute: 0, fdr: FADER_MIN_DB});
+	}
+}
 
 // talk: 一定周期で 喋る (dB) / 黙る (silent) を繰り返す
 type Talk = {timer: NodeJS.Timeout; onMs: number; offMs: number; db: number};
@@ -463,6 +475,23 @@ const handleOsc = (m: OscIn): Buffer | null => {
 		return oscFaderReply(m.addr, s.fdr);
 	}
 
+	// /bus/N/fdr /dca/N/mute など、チャンネル以外のストリップ
+	const stripMatch = /^\/(aux|bus|main|mtx|dca)\/(\d+)\/\$?(mute|fdr)$/.exec(
+		m.addr,
+	);
+	if (stripMatch) {
+		const s = strips.get(`${stripMatch[1]}/${Number(stripMatch[2])}`);
+		if (!s) return null;
+		if (stripMatch[3] === "mute") {
+			if (setValue !== undefined) s.mute = setValue ? 1 : 0;
+			return oscSwitchReply(m.addr, s.mute);
+		}
+		if (setValue !== undefined) {
+			s.fdr = clamp(setValue, FADER_MIN_DB, FADER_MAX_DB);
+		}
+		return oscFaderReply(m.addr, s.fdr);
+	}
+
 	// /ch/N/main/M/on  /ch/N/main/M/lvl
 	const mainMatch = /^\/ch\/(\d+)\/main\/(\d+)\/(on|lvl)$/.exec(m.addr);
 	if (mainMatch) {
@@ -542,12 +571,13 @@ const COMMAND_HELP = `Commands (<ch> は 1 / 1,3 / 1-4 / all):
   level <ch> <dB>               マイク入力レベル (dBFS)。silent で無音 (-128)
   mute <ch> <on|off|1|0>        ミュート
   fdr <ch> <dB>                 フェーダー (dB)。-oo で最下
+  fdr <strip> <dB>              ch 以外のフェーダー。<strip> は bus/3 dca/1 のように書く
   main <ch> <1-4> on <on|off>   Main への送り ON/OFF
   main <ch> <1-4> lvl <dB>      Main への送りレベル
   talk <ch> <onMs> <offMs> [dB] 喋る (既定 -20 dB) / 黙る を繰り返す
   stop <ch>                     talk を止めて無音にする
   wait <ms>                     (シナリオ用) 次の行まで待つ
-  status [ch]                   状態を表示 (既定: 値を変えた ch と talk 中の ch)
+  status [ch]                   状態を表示 (既定: 値を変えた ch / ストリップと talk 中の ch)
   clients                       接続中のクライアントとメーター要求を表示
   help                          このヘルプ
   quit                          終了`;
@@ -644,9 +674,16 @@ const runCommand = (line: string): CommandResult => {
 		}
 		case "fdr":
 		case "fader": {
-			const list = chs();
 			const db = parseDb(rest[1]);
-			if (!list || db === null) return fail("usage: fdr <ch> <dB|-oo>");
+			const strip = strips.get(rest[0] ?? "");
+			if (strip && db !== null) {
+				strip.fdr = clamp(db, FADER_MIN_DB, FADER_MAX_DB);
+				return {ok: true};
+			}
+			const list = chs();
+			if (!list || db === null) {
+				return fail("usage: fdr <ch|strip> <dB|-oo>");
+			}
 			for (const ch of list) setFader(ch, db);
 			return {ok: true};
 		}
@@ -705,13 +742,24 @@ const runCommand = (line: string): CommandResult => {
 							(ch) => !isDefault(ch),
 						);
 			if (!list) return fail("usage: status [ch]");
-			if (list.length === 0) {
+			// ch 指定がないときは、値を変えた ch 以外のストリップも出す
+			const changedStrips =
+				rest[0] !== undefined
+					? []
+					: [...strips]
+							.filter(([, st]) => st.mute !== 0 || st.fdr > FADER_MIN_DB)
+							.map(
+								([name, st]) =>
+									`${name} mute=${st.mute ? "on" : "off"} fdr=${formatDb(st.fdr)}`,
+							);
+			const lines = [...list.map(describeChannel), ...changedStrips];
+			if (lines.length === 0) {
 				return {
 					ok: true,
 					message: "all channels are at defaults (silent, fader -oo)",
 				};
 			}
-			return {ok: true, message: list.map(describeChannel).join("\n")};
+			return {ok: true, message: lines.join("\n")};
 		}
 		case "clients": {
 			if (clients.size === 0) return {ok: true, message: "no TCP clients"};

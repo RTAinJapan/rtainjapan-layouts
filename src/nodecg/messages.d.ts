@@ -50,6 +50,7 @@ export type MessageMap = {
 	"video:pause": {};
 	"video:reset": {};
 	"video:stop": {};
+	"scene:switch": {data: "setup" | "deckA" | "deckB" | "video"};
 	"donation:push": {
 		data: {
 			pk: number;

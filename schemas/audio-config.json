@@ -59,9 +59,71 @@
 				"A": {"$ref": "#/definitions/deckTemplate"},
 				"B": {"$ref": "#/definitions/deckTemplate"}
 			}
+		},
+		"sceneFade": {
+			"type": "object",
+			"additionalProperties": false,
+			"description": "シーン切替に連動して動かすフェーダーの設定。切替先のシーンに対応するストリップを levelDb まで上げ、それ以外を最下 (-oo) まで下げる。A卓/B卓はトランジションの間に、BGM と動画の音声はトランジションの前後に動かす。",
+			"properties": {
+				"enabled": {
+					"type": "boolean",
+					"description": "false ならシーン切替時にフェーダーを動かさない",
+					"default": false
+				},
+				"standaloneFadeMs": {
+					"type": "number",
+					"description": "トランジションの前後に単独で行うフェード (BGM と動画の音声) の時間 (ms)",
+					"minimum": 0,
+					"default": 2000
+				},
+				"fallbackDurationMs": {
+					"type": "number",
+					"description": "OBS のトランジションの長さが分からないとき (カットや、まだ長さを測っていないスティンガー) に使う時間 (ms)",
+					"minimum": 0,
+					"default": 500
+				},
+				"fadeInCurve": {"$ref": "#/definitions/fadeCurve"},
+				"fadeOutCurve": {"$ref": "#/definitions/fadeCurve"},
+				"strips": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"music": {"$ref": "#/definitions/fadeStrip"},
+						"deckA": {"$ref": "#/definitions/fadeStrip"},
+						"deckB": {"$ref": "#/definitions/fadeStrip"},
+						"video": {"$ref": "#/definitions/fadeStrip"}
+					}
+				}
+			}
 		}
 	},
 	"definitions": {
+		"fadeCurve": {
+			"type": "string",
+			"enum": ["linear", "easeIn", "easeOut", "easeInOut"],
+			"description": "フェーダー位置の動かし方。linear: 一定の速さ / easeIn: ゆっくり動き出す / easeOut: ゆっくり止まる / easeInOut: 両方",
+			"default": "linear"
+		},
+		"fadeStrip": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"target": {
+					"type": "string",
+					"pattern": "^((ch|aux|bus|main|mtx|dca)/[1-9][0-9]?)?$",
+					"description": "動かすストリップ。`ch/37` `bus/5` `dca/1` のように書く。空なら動かさない",
+					"default": ""
+				},
+				"levelDb": {
+					"type": "number",
+					"minimum": -144,
+					"maximum": 10,
+					"description": "上げたときのフェーダー位置 (dB)",
+					"default": 0
+				}
+			},
+			"required": ["target", "levelDb"]
+		},
 		"deckTemplate": {
 			"type": "object",
 			"additionalProperties": false,
@@ -105,6 +167,19 @@
 				"runners": [13, 14, 15, 16],
 				"commentators": [17, 18],
 				"games": [29, 30, 31, 32]
+			}
+		},
+		"sceneFade": {
+			"enabled": false,
+			"standaloneFadeMs": 2000,
+			"fallbackDurationMs": 500,
+			"fadeInCurve": "linear",
+			"fadeOutCurve": "linear",
+			"strips": {
+				"music": {"target": "", "levelDb": 0},
+				"deckA": {"target": "", "levelDb": 0},
+				"deckB": {"target": "", "levelDb": 0},
+				"video": {"target": "", "levelDb": 0}
 			}
 		}
 	}

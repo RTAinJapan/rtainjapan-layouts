@@ -2,6 +2,8 @@
 
 BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィクスの nameplate を光らせる機能のまとめ。
 
+シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md) を参照。
+
 ## 何をしているか
 
 | 表示                                                                          | 判定方法                                                                                    |
@@ -73,6 +75,7 @@ npx tsx src/extension/debug/fake-wing.ts
   - `/ch/N/$fdr`・`/ch/N/fdr`・`/ch/N/main/M/lvl` は `,sff` (例: `"-0.5" 0.736328 -0.546875`)。正規化値は実機の例に合わせた区分線形のフェーダーカーブ
   - `/ch/N/$mute`・`/ch/N/mute`・`/ch/N/main/M/on` は `,sfi` (例: `"ON" 1.0 1`)
   - 数値を 1 つ付けて送ると値を変える (例: `/ch/25/mute i 1`、`/ch/25/fdr f -10`)。実機では `$` 付きは読み取り専用だが、疑似サーバーではどちらでも変えられる
+  - `aux` (1〜8)・`bus` (1〜16)・`main` (1〜4)・`mtx` (1〜8)・`dca` (1〜16) のフェーダーとミュートも同じように読み書きできる (例: `/bus/3/fdr`)。メーターは持たない
   - `/?` には卓の情報 (`WING,127.0.0.1,FAKE-WING,…`) を返す
   - 疑似サーバー独自の `/fake/ch/N/level f <dB>` でマイクのレベルを変えられる
 - チャンネルは 1〜40、Main は 1〜4。初期状態は全 ch 無音 (-128 dB)・ミュート解除・フェーダー最下 (-oo)・Main 送り ON / 0 dB
@@ -103,6 +106,7 @@ npx tsx src/extension/debug/fake-wing.ts
 | `level <ch> <dB>`               | マイクのレベル (dBFS)。`silent` で無音                           |
 | `mute <ch> <on\|off>`           | ミュート                                                         |
 | `fdr <ch> <dB>`                 | フェーダー。`-oo` で最下                                         |
+| `fdr <strip> <dB>`              | ch 以外のフェーダー。`<strip>` は `bus/3` `dca/1` のように書く   |
 | `main <ch> <1-4> on <on\|off>`  | Main への送り ON/OFF                                             |
 | `main <ch> <1-4> lvl <dB>`      | Main への送りレベル                                              |
 | `talk <ch> <onMs> <offMs> [dB]` | 喋る (既定 -20 dB) / 黙る を繰り返す。`level` か `stop` で止まる |

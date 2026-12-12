@@ -4,14 +4,66 @@ import type {NodeCG} from "./nodecg";
 
 const obs = new OBSWebSocket();
 
-export const setupObs = (nodecg: NodeCG) => {
+// OBS が応答しないまま待ち続けないための上限
+const REQUEST_TIMEOUT_MS = 2000;
+
+const withTimeout = <T>(request: Promise<T>, what: string): Promise<T> =>
+	new Promise<T>((resolve, reject) => {
+		const timer = setTimeout(
+			() => reject(new Error(`${what}: OBS から応答がありません`)),
+			REQUEST_TIMEOUT_MS,
+		);
+		request.then(
+			(value) => {
+				clearTimeout(timer);
+				resolve(value);
+			},
+			(error: unknown) => {
+				clearTimeout(timer);
+				reject(error instanceof Error ? error : new Error(String(error)));
+			},
+		);
+	});
+
+export type ObsTransition = {
+	name: string;
+	/** 設定された時間 (ms)。カットやスティンガーのように時間を設定できないものは null */
+	durationMs: number | null;
+	/** スティンガーか。映像の長さを設定から知ることができず、終わりは通知で知る */
+	stinger: boolean;
+	/** スティンガーで、始まってから画面が切り替わるまでの時間 (ms)。分からなければ null */
+	cutPointMs: number | null;
+	/** 始まってから映像が終わるまでの実測時間 (ms)。まだ測っていなければ null */
+	measuredTotalMs: number | null;
+};
+
+export type ObsController = {
+	isConnected: () => boolean;
+	/** OBS で選ばれているシーントランジション */
+	getTransition: () => Promise<ObsTransition>;
+	/** プログラムのシーンを切り替える。OBS で選ばれているトランジションが使われる */
+	setProgramScene: (sceneName: string) => Promise<void>;
+	/**
+	 * 次にトランジションの映像が終わる (スティンガーが画面から消える) まで待つ。
+	 * timeoutMs たっても終わらなければ、そこで待つのをやめる。
+	 */
+	waitForTransitionVideoEnd: (timeoutMs: number) => Promise<void>;
+};
+
+// スティンガーの切替点 (transition_point) の単位。0 = 時間 (ms)、1 = フレーム
+const STINGER_POINT_TIME = 0;
+// 実測値として覚える上限。これより長いものは測り損ねとみなす
+const MAX_MEASURED_MS = 30_000;
+
+export const setupObs = (nodecg: NodeCG): ObsController | null => {
 	const {obs: obsConfig} = nodecg.bundleConfig;
 	const logger = new nodecg.Logger("obs");
 	const currentSceneRep = nodecg.Replicant("obs-current-scene");
+	const transitionDurationsRep = nodecg.Replicant("obs-transition-durations");
 
 	if (!obsConfig) {
 		logger.warn("OBS setting is empty");
-		return;
+		return null;
 	}
 
 	// 自動録画 (接続時に録画開始 / 録画停止時に再開 / nextRun で停止) を使うか。
@@ -28,7 +80,9 @@ export const setupObs = (nodecg: NodeCG) => {
 		try {
 			await obs.connect(obsConfig.address, obsConfig.password, {
 				eventSubscriptions:
-					EventSubscription.Outputs | EventSubscription.Scenes,
+					EventSubscription.Outputs |
+					EventSubscription.Scenes |
+					EventSubscription.Transitions,
 			});
 		} catch (error: unknown) {
 			if (emitError) {
@@ -82,6 +136,26 @@ export const setupObs = (nodecg: NodeCG) => {
 	obs.on("CurrentProgramSceneChanged", (data) => {
 		currentSceneRep.value = data.sceneName;
 	});
+	// トランジションが始まってから映像が終わるまでを測って覚える。
+	// スティンガーの長さは OBS に問い合わせても分からないため。
+	let transitionStarted: {name: string; at: number} | null = null;
+	const videoEndWaiters = new Set<() => void>();
+	obs.on("SceneTransitionStarted", (data) => {
+		transitionStarted = {name: data.transitionName, at: Date.now()};
+	});
+	obs.on("SceneTransitionVideoEnded", (data) => {
+		if (transitionStarted?.name === data.transitionName) {
+			const measured = Date.now() - transitionStarted.at;
+			if (measured <= MAX_MEASURED_MS) {
+				transitionDurationsRep.value = {
+					...transitionDurationsRep.value,
+					[data.transitionName]: measured,
+				};
+			}
+		}
+		transitionStarted = null;
+		for (const resolve of [...videoEndWaiters]) resolve();
+	});
 	obs.on("RecordStateChanged", (data) => {
 		if (autoRecord && data.outputState === "OBS_WEBSOCKET_OUTPUT_STOPPED") {
 			void startRecording();
@@ -105,4 +179,49 @@ export const setupObs = (nodecg: NodeCG) => {
 			void connect(false);
 		}
 	}, 1000);
+
+	return {
+		isConnected: () => connected,
+		getTransition: async () => {
+			const t = await withTimeout(
+				obs.call("GetCurrentSceneTransition"),
+				"GetCurrentSceneTransition",
+			);
+			// 型定義では number だが、時間を設定できないトランジションでは null が返る
+			const durationMs = (t.transitionDuration as number | null) ?? null;
+			const settings = (t.transitionSettings ?? {}) as Record<string, unknown>;
+			const point = settings["transition_point"];
+			const pointType = settings["tp_type"] ?? STINGER_POINT_TIME;
+			const stinger = t.transitionKind === "obs_stinger_transition";
+			return {
+				name: t.transitionName,
+				durationMs,
+				stinger,
+				cutPointMs:
+					stinger &&
+					pointType === STINGER_POINT_TIME &&
+					typeof point === "number"
+						? point
+						: null,
+				measuredTotalMs:
+					transitionDurationsRep.value?.[t.transitionName] ?? null,
+			};
+		},
+		setProgramScene: async (sceneName) => {
+			await withTimeout(
+				obs.call("SetCurrentProgramScene", {sceneName}),
+				"SetCurrentProgramScene",
+			);
+		},
+		waitForTransitionVideoEnd: (timeoutMs) =>
+			new Promise<void>((resolve) => {
+				const done = () => {
+					clearTimeout(timer);
+					videoEndWaiters.delete(done);
+					resolve();
+				};
+				const timer = setTimeout(done, timeoutMs);
+				videoEndWaiters.add(done);
+			}),
+	};
 };

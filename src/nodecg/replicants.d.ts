@@ -33,6 +33,8 @@ import {AudioConfig} from "./generated/audio-config";
 import {AudioStatus} from "./generated/audio-status";
 import {Ending} from "./generated/ending";
 import {SetupCounter} from "./generated/setup-counter";
+import {SceneSwitch} from "./generated/scene-switch";
+import {ObsTransitionDurations} from "./generated/obs-transition-durations";
 
 type Run = NonNullable<CurrentRun>;
 type Runner = Run["runners"][number];
@@ -94,6 +96,8 @@ type ReplicantMap = {
 	"audio-status": AudioStatus;
 	ending: Ending;
 	"setup-counter": SetupCounter;
+	"scene-switch": SceneSwitch;
+	"obs-transition-durations": ObsTransitionDurations;
 	"assets:setup-background-video": Assets[];
 };
 

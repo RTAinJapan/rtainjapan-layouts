@@ -12,6 +12,9 @@
 				"address": {"type": "string"},
 				"password": {"type": "string"},
 				"setupSceneName": {"type": "string", "default": "Setup"},
+				"deckASceneName": {"type": "string", "default": "Game A"},
+				"deckBSceneName": {"type": "string", "default": "Game B"},
+				"videoSceneName": {"type": "string", "default": "動画再生"},
 				"autoRecord": {"type": "boolean", "default": false}
 			},
 			"additionalProperties": false,

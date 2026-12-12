@@ -339,6 +339,7 @@ export const dashboardPanels: Array<{
 	{name: "donations", id: "donations", hash: "workspace/3-reactions"},
 	{name: "twitter", id: "twitter", hash: "workspace/3-reactions"},
 	{name: "video-control", id: "video-control", hash: "workspace/2-misc"},
+	{name: "scene-switch", id: "scene-switch", hash: "workspace/2-misc"},
 	{name: "announcements", id: "announcements", hash: "workspace/2-misc"},
 ];
 
