@@ -156,14 +156,6 @@
 				"workspace": "3-reactions"
 			},
 			{
-				"name": "video-control",
-				"title": "幕間動画操作",
-				"file": "video-control.html",
-				"width": 3,
-				"headerColor": "#00BEBE",
-				"workspace": "2-misc"
-			},
-			{
 				"name": "scene-switch",
 				"title": "シーン切替",
 				"file": "scene-switch.html",

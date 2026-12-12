@@ -29,6 +29,7 @@ import type {SceneSwitch} from "../../../nodecg/generated/scene-switch";
 // OBS のシーン・WING のフェーダー・幕間動画をまとめて切り替えるパネル。
 // 実際の処理は extension (src/extension/scene-switch.ts) が行う。
 // ここでは切替先を送り、OBS の現在のシーンと切替の結果を表示するだけ。
+// 幕間動画の選択と再生状況の表示もここで行う (以前は「幕間動画操作」パネルにあった)。
 //
 // 押すとすぐ配信に出るので、誤って触っても動かないようロックを設ける。
 // 開いた直後はロックされていて、右上の鍵ボタンで解除している間だけボタンを押せる。
@@ -45,6 +46,8 @@ type SceneButton = {
 	color: PaletteColorOptions;
 	// 押したときに確認する文言。イベント中に誤って押すと困るもの (終了時にしか使わないもの) に付ける
 	confirm?: string;
+	// 2 列ぶんの幅にする
+	wide?: boolean;
 };
 
 const scenes: SceneButton[] = [
@@ -53,12 +56,7 @@ const scenes: SceneButton[] = [
 		label: "セットアップ",
 		sceneName: obsConfig?.setupSceneName ?? "Setup",
 		color: blueGrey,
-	},
-	{
-		key: "video",
-		label: "動画再生",
-		sceneName: obsConfig?.videoSceneName ?? "動画再生",
-		color: purple,
+		wide: true,
 	},
 	{
 		key: "deckA",
@@ -73,6 +71,23 @@ const scenes: SceneButton[] = [
 		color: lightBlue,
 	},
 ];
+
+// 幕間動画。押すと BGM を下げて動画のシーンへ切り替え、再生する。
+// 再生が終わると extension が自動でセットアップへ戻す
+const videoScene: SceneButton = {
+	key: "video",
+	label: "動画再生",
+	sceneName: obsConfig?.videoSceneName ?? "動画再生",
+	color: purple,
+	wide: true,
+};
+
+const NO_VIDEO = "none";
+
+const formatTime = (seconds: number) =>
+	`${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(
+		Math.floor(seconds % 60),
+	).padStart(2, "0")}`;
 
 // イベントの終わりにだけ使うシーン。普段のボタンとは分けて置く
 const endingScenes: SceneButton[] = [
@@ -140,6 +155,20 @@ const noteStyle: React.CSSProperties = {
 	whiteSpace: "nowrap",
 };
 
+const sectionTitleStyle: React.CSSProperties = {
+	fontSize: 12,
+	opacity: 0.7,
+	margin: "8px 0 4px",
+	paddingTop: 8,
+	borderTop: "1px solid #ccc",
+};
+
+const gridStyle: React.CSSProperties = {
+	display: "grid",
+	gridTemplateColumns: "1fr 1fr",
+	gap: 8,
+};
+
 const messageStyle = (color: string): React.CSSProperties => ({
 	margin: "8px 0 0",
 	padding: "6px 8px",
@@ -172,9 +201,7 @@ const App = () => {
 	const obsConnected = Boolean(currentScene);
 	const running = status?.running ?? false;
 	const currentDeck = assignment?.current?.deck ?? null;
-	const videoName = video
-		? (videos?.find((v) => v.url === video.path)?.name ?? video.path)
-		: null;
+	const onVideo = obsConnected && currentScene === videoScene.sceneName;
 
 	// カメラのシーンを表示中で、映している卓 (このパネルから切り替えたときだけ分かる)
 	const onCamera = obsConnected && currentScene === cameraSceneName;
@@ -187,7 +214,11 @@ const App = () => {
 	const noteOf = (key: SceneKey): string => {
 		if (key === "credit") return "A卓・B卓を下げて BGM を上げる";
 		if (key === "last") return "音は変えない";
-		if (key === "video") return videoName ?? "動画が選択されていません";
+		if (key === "video") {
+			return video
+				? "終わると自動でセットアップへ戻ります"
+				: "動画が選択されていません";
+		}
 		if (key === "deckA" && currentDeck === "A") return "現在のゲームの卓";
 		if (key === "deckB" && currentDeck === "B") return "現在のゲームの卓";
 		return "";
@@ -196,7 +227,10 @@ const App = () => {
 	const sceneButton = (scene: SceneButton) => {
 		const onProgram = obsConnected && currentScene === scene.sceneName;
 		return (
-			<div key={scene.key} style={{minWidth: 0}}>
+			<div
+				key={scene.key}
+				style={{minWidth: 0, gridColumn: scene.wide ? "1 / 3" : undefined}}
+			>
 				<ColoredButton
 					color={scene.color}
 					ButtonProps={{
@@ -260,13 +294,7 @@ const App = () => {
 						{locked ? <LockIcon /> : <LockOpenIcon />}
 					</IconButton>
 				</div>
-				<div
-					style={{
-						display: "grid",
-						gridTemplateColumns: "1fr 1fr",
-						gap: 8,
-					}}
-				>
+				<div style={gridStyle}>
 					{scenes.map(sceneButton)}
 					{choosingCamera ? (
 						<>
@@ -332,26 +360,52 @@ const App = () => {
 						</div>
 					)}
 				</div>
-				<div
-					style={{
-						fontSize: 12,
-						opacity: 0.7,
-						margin: "8px 0 4px",
-						paddingTop: 8,
-						borderTop: "1px solid #ccc",
-					}}
-				>
-					イベント終了時
+				<div style={sectionTitleStyle}>幕間動画</div>
+				<div style={gridStyle}>
+					<select
+						aria-label='動画選択'
+						style={{gridColumn: "1 / 3", width: "100%", height: 32}}
+						value={video?.path || NO_VIDEO}
+						// 再生中や動画のシーンを表示中は、流している動画を差し替えない
+						disabled={locked || running || onVideo || video?.status === "play"}
+						onChange={(e) => {
+							const path = e.currentTarget.value;
+							nodecg.sendMessage("video:init", path !== NO_VIDEO ? path : null);
+						}}
+					>
+						<option value={NO_VIDEO}>-</option>
+						{[...(videos ?? [])]
+							.sort((a, b) => a.name.localeCompare(b.name))
+							.map((v) => (
+								<option key={v.url} value={v.url}>
+									{v.name}
+								</option>
+							))}
+					</select>
+					{sceneButton(videoScene)}
+					{video && video.duration > 0 && (
+						<div
+							style={{
+								gridColumn: "1 / 3",
+								display: "flex",
+								alignItems: "center",
+								gap: 8,
+								fontSize: 13,
+							}}
+						>
+							<span style={{whiteSpace: "nowrap"}}>
+								{formatTime(video.current)} / {formatTime(video.duration)}
+							</span>
+							<LinearProgress
+								style={{flex: 1}}
+								variant='determinate'
+								value={Math.min(100, (video.current / video.duration) * 100)}
+							/>
+						</div>
+					)}
 				</div>
-				<div
-					style={{
-						display: "grid",
-						gridTemplateColumns: "1fr 1fr",
-						gap: 8,
-					}}
-				>
-					{endingScenes.map(sceneButton)}
-				</div>
+				<div style={sectionTitleStyle}>イベント終了時</div>
+				<div style={gridStyle}>{endingScenes.map(sceneButton)}</div>
 				<div style={{height: 4, marginTop: 4}}>
 					{running && <LinearProgress />}
 				</div>

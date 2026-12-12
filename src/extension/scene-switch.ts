@@ -31,6 +31,9 @@ import type {SceneSwitch} from "../nodecg/generated/scene-switch";
  *   3. 後 (after)       : トランジションの映像が終わってから BGM を上げる。動画から離れたときは
  *                         動画の音声を下げる。動画へ切り替えたときは、ここで再生を始める
  *
+ * 動画は「動画再生」を 1 回押すと最後まで進む。再生が終わったら自動でセットアップへ切り替え、
+ * BGM は既定値ではなく、動画へ切り替える前の位置へ戻す。
+ *
  * 使われるトランジションは OBS で選ばれているもの。ただしシーンに「トランジションの上書き」が
  * 設定されていれば、そのシーンへ切り替えるときはそちらが使われる (OBS の機能)。
  * クレジットと最後の告知は、切替の直前にこの上書きを設定して、いつもフェードで切り替わるようにする
@@ -91,6 +94,10 @@ const phaseOf = (key: StripKey, up: boolean): Exclude<Phase, "idle"> => {
 // OBS のブラウザソースは表示されてから読み込まれるので、最初の指示は届かないことがある
 const VIDEO_PLAY_RETRY_MS = 400;
 const VIDEO_PLAY_TIMEOUT_MS = 8000;
+// 動画を止める指示を出してから、グラフィックが状態を直すのを待つ時間
+const VIDEO_STOP_SETTLE_MS = 200;
+// 動画が最後まで再生されたとみなす、終わりからの残り時間 (秒)
+const VIDEO_END_MARGIN_S = 0.05;
 // スティンガーの映像が終わった通知を、見込みの時刻からどれだけ待つか
 const VIDEO_END_GRACE_MS = 1500;
 
@@ -167,7 +174,12 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 
 	// 切替先に合わせて動かすフェーダーを、動かす段階ごとに分けて返す。
 	// fromDb は今の位置を読めなかったときの仮の値
-	const planFade = (target: SceneKey, warnings: string[]) => {
+	// musicUpDb を渡すと、BGM を上げるときに既定値ではなくその位置まで上げる
+	const planFade = (
+		target: SceneKey,
+		warnings: string[],
+		musicUpDb: number | null,
+	) => {
 		const plan: Record<Exclude<Phase, "idle">, FaderRamp[]> = {
 			before: [],
 			transition: [],
@@ -199,19 +211,29 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 				label: STRIP_LABEL[key],
 				target: strip.target,
 				fromDb: key === up ? FADER_MIN_DB : strip.levelDb,
-				toDb: key === up ? strip.levelDb : FADER_MIN_DB,
+				toDb:
+					key !== up
+						? FADER_MIN_DB
+						: key === "music"
+							? (musicUpDb ?? strip.levelDb)
+							: strip.levelDb,
 			});
 		}
 		return plan;
 	};
 
-	// 幕間動画を止めて頭に戻す。グラフィックが読み込まれていなくても
-	// (OBS のブラウザソースは非表示の間は閉じている) 表示上の状態はそろえておく
+	// 幕間動画を止めて頭に戻す。グラフィックが開いていれば、指示を受けて自分で状態を直す。
+	// 閉じているとき (OBS のブラウザソースは非表示の間は閉じている) は状態が古いまま
+	// 残るので、少し待っても直っていなければこちらで直す。すぐに書かないのは、
+	// グラフィックの書き込みとぶつからないようにするため
 	const stopVideo = () => {
 		nodecg.sendMessage("video:stop");
-		if (videoRep.value) {
-			videoRep.value = {...videoRep.value, status: "pause", current: 0};
-		}
+		setTimeout(() => {
+			const video = videoRep.value;
+			if (video && (video.status !== "pause" || video.current !== 0)) {
+				videoRep.value = {...video, status: "pause", current: 0};
+			}
+		}, VIDEO_STOP_SETTLE_MS);
 	};
 
 	// 幕間動画の再生を始める。再生が始まるまで指示を繰り返す。始まらなければ false
@@ -258,12 +280,19 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 	};
 
 	let sequence = 0;
+	// 動画へ切り替える前の BGM の位置 (dB)。動画から戻るときは、既定値ではなくここへ戻す。
+	// 読めなかったときや、もともと下がっていたときは null (既定値へ戻す)
+	let musicBeforeVideo: number | null = null;
+	// このパネルから再生した動画が終わるのを待っているか。終わったら自動でセットアップへ戻す
+	let awaitingVideoEnd = false;
 
 	const run = async (target: SceneKey) => {
 		// 途中の切替があれば止めて、今の位置から始め直す
 		const id = ++sequence;
 		const alive = () => id === sequence;
 		fader.cancel();
+		// 人が別の切替を始めたら、動画の終わりでの自動の切替は行わない
+		awaitingVideoEnd = false;
 
 		const warnings: string[] = [];
 		let startedAt: number | null = null;
@@ -297,9 +326,13 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			return;
 		}
 
-		const plan = planFade(target, warnings);
 		const leavingVideo =
 			target !== "video" && currentSceneRep.value === sceneNames.video;
+		const plan = planFade(
+			target,
+			warnings,
+			leavingVideo ? musicBeforeVideo : null,
+		);
 		// すでにそのシーンにいる (カメラで映す卓だけを変える場合など)。
 		// OBS のトランジションは起きないので、音だけを短い時間で入れ替える
 		const sameScene = currentSceneRep.value === sceneNames[target];
@@ -340,6 +373,13 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		allRamps.forEach((ramp, i) => {
 			ramp.fromDb = levels[i] ?? ramp.fromDb;
 		});
+		if (target === "video") {
+			// 動画が終わったら BGM をこの位置へ戻す
+			const musicTarget = configRep.value?.sceneFade?.strips?.music?.target;
+			const index = allRamps.findIndex((ramp) => ramp.target === musicTarget);
+			const level = index >= 0 ? (levels[index] ?? null) : null;
+			musicBeforeVideo = level !== null && level > -90 ? level : null;
+		}
 		const fadeConfig = configRep.value?.sceneFade;
 		const curves = {
 			fadeIn: fadeConfig?.fadeInCurve ?? "linear",
@@ -394,6 +434,8 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		}
 		if (!alive()) return;
 		startedAt = Date.now();
+		// 動画から離れたら、覚えていた BGM の位置はこの切替で使い終わり
+		if (leavingVideo) musicBeforeVideo = null;
 		log.info(
 			`${target}: scene "${sceneNames[target]}" by "${transition?.name ?? "?"}" (${durationMs}ms)`,
 		);
@@ -411,7 +453,13 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		if (leavingVideo) stopVideo();
 		const [afterWarnings, videoStarted] = await Promise.all([
 			fader.run(plan.after, standaloneMs, curves),
-			target === "video" ? playVideo(alive) : true,
+			target === "video"
+				? playVideo(alive).then((started) => {
+						// 再生が終わったら自動でセットアップへ戻す
+						if (started && alive()) awaitingVideoEnd = true;
+						return started;
+					})
+				: true,
 		]);
 		if (!alive()) return;
 		warnings.push(...afterWarnings);
@@ -421,9 +469,26 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		report("idle");
 	};
 
-	nodecg.listenFor("scene:switch", (target) => {
+	const start = (target: SceneKey) => {
 		void run(target).catch((error: unknown) => {
 			log.error("Scene switch failed:", error);
 		});
+	};
+
+	// このパネルから再生した動画が最後まで流れたら、セットアップへ戻す。
+	// 途中で止めたり、人が別の切替を始めたりしたときは何もしない
+	videoRep.on("change", (video) => {
+		if (!awaitingVideoEnd || !video) return;
+		const ended =
+			video.status === "pause" &&
+			video.duration > 0 &&
+			video.current >= video.duration - VIDEO_END_MARGIN_S;
+		if (!ended) return;
+		awaitingVideoEnd = false;
+		if (currentSceneRep.value !== sceneNames.video) return;
+		log.info("video: playback ended; returning to setup");
+		start("setup");
 	});
+
+	nodecg.listenFor("scene:switch", start);
 };
