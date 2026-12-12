@@ -18,7 +18,6 @@ import {
 	pink,
 	purple,
 } from "@mui/material/colors";
-import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import LockIcon from "@mui/icons-material/Lock";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
@@ -114,16 +113,12 @@ const endingScenes: SceneButton[] = [
 	},
 ];
 
-// カメラは A 卓・B 卓で同じシーンを使い、どちらの卓を映すか (= どちらの音を使うか) を
-// 押してから選ぶ。挨拶のときに使うシーンで、どちらの卓になるかはその場で決まるため
+// カメラは A 卓・B 卓で同じシーンを使い、どちらの卓を映すか (= どちらの音を使うか) で
+// ボタンを分ける。挨拶のときに使うシーンで、どちらの卓になるかはその場で決まるため
 const cameraSceneName = obsConfig?.cameraSceneName ?? "Camera Only";
-const cameraChoices: Array<{
-	key: "cameraA" | "cameraB";
-	deck: "A" | "B";
-	color: PaletteColorOptions;
-}> = [
-	{key: "cameraA", deck: "A", color: green},
-	{key: "cameraB", deck: "B", color: lightBlue},
+const cameraChoices: Array<{key: "cameraA" | "cameraB"; deck: "A" | "B"}> = [
+	{key: "cameraA", deck: "A"},
+	{key: "cameraB", deck: "B"},
 ];
 
 const buttonStyle: React.CSSProperties = {
@@ -270,15 +265,10 @@ const App = () => {
 	const status = useReplicant("scene-switch");
 	const video = useReplicant("video-control");
 	const videos = useReplicant("assets:interval-video");
-	// カメラのボタンを押して、映す卓を選んでいる途中か
-	const [choosingCamera, setChoosingCamera] = useState(false);
 	// ロック中はどのボタンも押せない。このパネルを開いている画面ごとの状態
 	const [locked, setLocked] = useState(true);
 
-	const lock = () => {
-		setLocked(true);
-		setChoosingCamera(false);
-	};
+	const lock = () => setLocked(true);
 	// 切替を指示する。続けて誤って押さないよう、指示したらロックする
 	const switchTo = (key: SceneKey) => {
 		lock();
@@ -365,61 +355,27 @@ const App = () => {
 				</div>
 				<div style={gridStyle}>
 					{scenes.map(sceneButton)}
-					{choosingCamera ? (
-						<>
-							{cameraChoices.map((choice) => (
-								<div key={choice.key} style={{minWidth: 0}}>
-									<ColoredButton
-										color={choice.color}
-										ButtonProps={{
-											fullWidth: true,
-											size: "large",
-											disabled:
-												locked ||
-												!obsConnected ||
-												running ||
-												cameraDeck === choice.deck,
-											style: buttonStyle,
-											onClick: () => switchTo(choice.key),
-										}}
-									>
-										カメラ: {choice.deck}卓
-									</ColoredButton>
-								</div>
-							))}
-							<div style={{gridColumn: "1 / 3", textAlign: "center"}}>
-								<span style={{fontSize: 13, marginRight: 8}}>
-									カメラで映す卓 (音もその卓になります) を選んでください
-								</span>
-								<Button
-									variant='text'
-									size='small'
-									onClick={() => setChoosingCamera(false)}
+					{cameraChoices.map((choice) => {
+						// 映している卓は、このパネルから切り替えたときだけ分かる
+						const onProgram = cameraDeck === choice.deck;
+						return (
+							<div key={choice.key} style={{minWidth: 0}}>
+								<ColoredButton
+									color={orange}
+									ButtonProps={{
+										fullWidth: true,
+										size: "large",
+										variant: onProgram ? "outlined" : "contained",
+										disabled: locked || !obsConnected || running || onProgram,
+										style: buttonStyle,
+										onClick: () => switchTo(choice.key),
+									}}
 								>
-									やめる
-								</Button>
+									{`カメラ ${choice.deck}卓${onProgram ? " (表示中)" : ""}`}
+								</ColoredButton>
 							</div>
-						</>
-					) : (
-						<div style={{gridColumn: "1 / 3", minWidth: 0}}>
-							<ColoredButton
-								color={orange}
-								ButtonProps={{
-									fullWidth: true,
-									size: "large",
-									// 表示中でも、映す卓を変えられるように押せるままにする
-									variant: onCamera ? "outlined" : "contained",
-									disabled: locked || !obsConnected || running,
-									style: buttonStyle,
-									onClick: () => setChoosingCamera(true),
-								}}
-							>
-								{onCamera
-									? `カメラ (表示中${cameraDeck ? `: ${cameraDeck}卓` : ""})`
-									: "カメラ"}
-							</ColoredButton>
-						</div>
-					)}
+						);
+					})}
 				</div>
 				<div style={sectionTitleStyle}>幕間動画</div>
 				<div style={gridStyle}>
