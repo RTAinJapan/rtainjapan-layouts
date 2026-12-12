@@ -82,7 +82,8 @@ const endingScenes: SceneButton[] = [
 		label: "最後の告知",
 		sceneName: obsConfig?.lastSceneName ?? "Last(告知",
 		color: brown,
-		confirm: "最後の告知に切り替えます (音は変えません)。よろしいですか?",
+		confirm:
+			"最後の告知にフェードで切り替えます (音は変えません)。よろしいですか?",
 	},
 ];
 

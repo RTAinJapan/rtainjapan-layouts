@@ -17,7 +17,7 @@ import type {SceneSwitch} from "../nodecg/generated/scene-switch";
  *   cameraA : カメラ (A 卓を映す)   → A 卓の音をまとめたストリップ
  *   cameraB : カメラ (B 卓を映す)   → B 卓の音をまとめたストリップ
  *   credit  : エンドクレジット      → BGM (スティンガーではなくフェードで切り替える)
- *   last    : 最後の告知画像        → (音は変えない。シーンだけを切り替える)
+ *   last    : 最後の告知画像        → (音は変えない。シーンだけを切り替える。フェードで切り替える)
  *
  * カメラは A 卓・B 卓で同じシーンを使う。どちらの卓を映すかは、シーンの中の
  * 映像ソースの表示 / 非表示で切り替える (シーンを切り替える直前に行う)。
@@ -33,7 +33,8 @@ import type {SceneSwitch} from "../nodecg/generated/scene-switch";
  *
  * 使われるトランジションは OBS で選ばれているもの。ただしシーンに「トランジションの上書き」が
  * 設定されていれば、そのシーンへ切り替えるときはそちらが使われる (OBS の機能)。
- * クレジットは、切替の直前にこの上書きを設定して、いつもフェードで切り替わるようにする。
+ * クレジットと最後の告知は、切替の直前にこの上書きを設定して、いつもフェードで切り替わるようにする
+ * (エンドロールの前後にスティンガーを入れないため)。
  *
  * 2 の時間はトランジションに合わせる:
  *   - フェードなど時間を設定できるトランジション: その時間
@@ -126,10 +127,21 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		credit: obsConfig?.creditSceneName ?? "Credit",
 		last: obsConfig?.lastSceneName ?? "Last(告知",
 	};
-	// クレジットへ切り替えるときに使うトランジション。名前を空にすると上書きを設定しない
-	const creditTransition = {
-		name: obsConfig?.creditTransitionName ?? "フェード",
-		durationMs: obsConfig?.creditTransitionDurationMs ?? 1000,
+	// 切替先ごとに決めておくトランジション。エンドロールの前後にはスティンガーを入れず、
+	// フェードで切り替える。名前を空にすると上書きを設定しない
+	const fixedTransitions: Partial<
+		Record<SceneKey, {label: string; name: string; durationMs: number}>
+	> = {
+		credit: {
+			label: "クレジット",
+			name: obsConfig?.creditTransitionName ?? "フェード",
+			durationMs: obsConfig?.creditTransitionDurationMs ?? 1000,
+		},
+		last: {
+			label: "最後の告知",
+			name: obsConfig?.lastTransitionName ?? "フェード",
+			durationMs: obsConfig?.lastTransitionDurationMs ?? 1000,
+		},
 	};
 	// カメラのシーンの中にある、それぞれの卓の映像ソース
 	const cameraSources = {
@@ -294,19 +306,20 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		report("before");
 
 		const allRamps = [...plan.before, ...plan.transition, ...plan.after];
-		// クレジットはフェードで切り替える。OBS のシーンにトランジションの上書きを
-		// 設定しておくと、そのシーンへの切替にだけ使われ、ほかの切替には影響しない
-		if (target === "credit" && creditTransition.name) {
+		// クレジットと最後の告知はフェードで切り替える。OBS のシーンにトランジションの
+		// 上書きを設定しておくと、そのシーンへの切替にだけ使われ、ほかの切替には影響しない
+		const fixed = fixedTransitions[target];
+		if (fixed?.name) {
 			try {
 				await obs.setSceneTransitionOverride(
-					sceneNames.credit,
-					creditTransition.name,
-					creditTransition.durationMs,
+					sceneNames[target],
+					fixed.name,
+					fixed.durationMs,
 				);
 			} catch (error: unknown) {
 				if (!alive()) return;
 				abort(
-					`クレジットのトランジション「${creditTransition.name}」を設定できませんでした (${
+					`${fixed.label}のトランジション「${fixed.name}」を設定できませんでした (${
 						error instanceof Error ? error.message : String(error)
 					})`,
 				);
