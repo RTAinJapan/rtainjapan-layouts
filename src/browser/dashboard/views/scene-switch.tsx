@@ -15,12 +15,17 @@ import {
 	green,
 	lightBlue,
 	orange,
+	pink,
 	purple,
 } from "@mui/material/colors";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import LockIcon from "@mui/icons-material/Lock";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
+import PauseIcon from "@mui/icons-material/Pause";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import SkipPreviousIcon from "@mui/icons-material/SkipPrevious";
+import StopIcon from "@mui/icons-material/Stop";
 import {ColoredButton} from "../components/lib/colored-button";
 import {useReplicant} from "../../use-replicant";
 import {render} from "../../render";
@@ -176,6 +181,88 @@ const messageStyle = (color: string): React.CSSProperties => ({
 	borderLeft: `4px solid ${color}`,
 	background: `${color}22`,
 });
+
+// 幕間動画の手動操作 (再生 / 頭出し / 一時停止 / 停止)。以前の「幕間動画操作」パネルに
+// あったものをそのまま移した。グラフィックに直接指示するだけで、シーンや音は変えない。
+//   - 一時停止や停止をしても、セットアップへは戻らない。再生し直して最後まで流れれば戻る
+//   - bundle config の preventVideoStop が true なら、再生のボタンだけを出す (以前と同じ)
+// 不要になったら、App の中の <VideoTransport ... /> をコメントアウトする。
+const VideoTransport = ({
+	status,
+	disabled,
+}: {
+	status: "play" | "pause";
+	disabled: boolean;
+}) => {
+	const buttons: Array<{
+		label: string;
+		message: "video:reset" | "video:play" | "video:pause" | "video:stop";
+		color: PaletteColorOptions;
+		icon: React.ReactNode;
+		// この状態のときは押せない
+		disabledWhen?: "play" | "pause";
+	}> = [
+		{
+			label: "頭出し",
+			message: "video:reset",
+			color: lightBlue,
+			icon: <SkipPreviousIcon />,
+		},
+		{
+			label: "再生",
+			message: "video:play",
+			color: green,
+			icon: <PlayArrowIcon />,
+			disabledWhen: "play",
+		},
+		{
+			label: "一時停止",
+			message: "video:pause",
+			color: orange,
+			icon: <PauseIcon />,
+			disabledWhen: "pause",
+		},
+		{
+			label: "停止",
+			message: "video:stop",
+			color: pink,
+			icon: <StopIcon />,
+			disabledWhen: "pause",
+		},
+	];
+	const shown = nodecg.bundleConfig.preventVideoStop
+		? buttons.filter((b) => b.message === "video:play")
+		: buttons;
+
+	return (
+		<div
+			style={{
+				gridColumn: "1 / 3",
+				display: "grid",
+				gridAutoFlow: "column",
+				gridAutoColumns: "1fr",
+				gap: 8,
+			}}
+		>
+			{shown.map((b) => (
+				<ColoredButton
+					key={b.message}
+					color={b.color}
+					ButtonProps={{
+						title: b.label,
+						"aria-label": b.label,
+						disabled: disabled || status === b.disabledWhen,
+						onClick: () => {
+							nodecg.sendMessage(b.message);
+						},
+					}}
+				>
+					{b.icon}
+				</ColoredButton>
+			))}
+		</div>
+	);
+};
 
 const App = () => {
 	const currentScene = useReplicant("obs-current-scene");
@@ -403,6 +490,8 @@ const App = () => {
 							/>
 						</div>
 					)}
+					{/* 手動操作。不要になったら次の 1 行をコメントアウトする */}
+					{video && <VideoTransport status={video.status} disabled={locked} />}
 				</div>
 				<div style={sectionTitleStyle}>イベント終了時</div>
 				<div style={gridStyle}>{endingScenes.map(sceneButton)}</div>

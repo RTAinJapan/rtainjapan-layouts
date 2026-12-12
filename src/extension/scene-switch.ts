@@ -94,8 +94,8 @@ const phaseOf = (key: StripKey, up: boolean): Exclude<Phase, "idle"> => {
 // OBS のブラウザソースは表示されてから読み込まれるので、最初の指示は届かないことがある
 const VIDEO_PLAY_RETRY_MS = 400;
 const VIDEO_PLAY_TIMEOUT_MS = 8000;
-// 動画を止める指示を出してから、グラフィックが状態を直すのを待つ時間
-const VIDEO_STOP_SETTLE_MS = 200;
+// 動画の選択や停止を指示してから、グラフィックが状態を書くのを待つ時間
+const VIDEO_SETTLE_MS = 200;
 // 動画が最後まで再生されたとみなす、終わりからの残り時間 (秒)
 const VIDEO_END_MARGIN_S = 0.05;
 // スティンガーの映像が終わった通知を、見込みの時刻からどれだけ待つか
@@ -233,7 +233,7 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			if (video && (video.status !== "pause" || video.current !== 0)) {
 				videoRep.value = {...video, status: "pause", current: 0};
 			}
-		}, VIDEO_STOP_SETTLE_MS);
+		}, VIDEO_SETTLE_MS);
 	};
 
 	// 幕間動画の再生を始める。再生が始まるまで指示を繰り返す。始まらなければ false
@@ -258,11 +258,15 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		});
 
 	// 幕間動画の選択。グラフィック (interval-video) も同じ内容を書くが、OBS のブラウザ
-	// ソースは非表示の間は閉じているので、こちらでも受けて、表示前でも選べるようにする
+	// ソースは非表示の間は閉じているので、こちらでも受けて、表示前でも選べるようにする。
+	// グラフィックの書き込みとぶつからないよう、少し待っても変わっていなければ書く
 	nodecg.listenFor("video:init", (path) => {
-		videoRep.value = path
-			? {path, current: 0, duration: 0, status: "pause"}
-			: null;
+		setTimeout(() => {
+			if ((videoRep.value?.path ?? null) === path) return;
+			videoRep.value = path
+				? {path, current: 0, duration: 0, status: "pause"}
+				: null;
+		}, VIDEO_SETTLE_MS);
 	});
 
 	// カメラのシーンで、映す卓の映像ソースだけを表示する。
