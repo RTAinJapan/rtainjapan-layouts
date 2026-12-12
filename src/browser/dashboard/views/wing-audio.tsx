@@ -443,11 +443,6 @@ const SceneFadeSettings = ({
 				/>
 				シーン切替に合わせてフェーダーを動かす
 			</label>
-			<div style={{marginTop: 8, fontSize: 12, opacity: 0.7}}>
-				切替先のストリップを既定値まで上げ、ほかを最下まで下げる。A卓・B卓は
-				トランジションの間に、BGM・動画はその前後に動かす。ストリップは
-				ch/37・bus/5・dca/1 のように入力 (空欄は動かさない)
-			</div>
 			<div
 				style={{
 					display: "grid",
