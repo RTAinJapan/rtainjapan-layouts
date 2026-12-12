@@ -150,6 +150,7 @@ const theme = createTheme({
 	},
 });
 
+// 切替の途中に出す、いま何をしているかの表示
 const noteStyle: React.CSSProperties = {
 	fontSize: 12,
 	lineHeight: 1.3,
@@ -269,7 +270,6 @@ const App = () => {
 	const status = useReplicant("scene-switch");
 	const video = useReplicant("video-control");
 	const videos = useReplicant("assets:interval-video");
-	const assignment = useReplicant("audio-assignment");
 	// カメラのボタンを押して、映す卓を選んでいる途中か
 	const [choosingCamera, setChoosingCamera] = useState(false);
 	// ロック中はどのボタンも押せない。このパネルを開いている画面ごとの状態
@@ -287,7 +287,6 @@ const App = () => {
 
 	const obsConnected = Boolean(currentScene);
 	const running = status?.running ?? false;
-	const currentDeck = assignment?.current?.deck ?? null;
 	const onVideo = obsConnected && currentScene === videoScene.sceneName;
 
 	// カメラのシーンを表示中で、映している卓 (このパネルから切り替えたときだけ分かる)
@@ -296,18 +295,6 @@ const App = () => {
 		onCamera && !status?.error
 			? (cameraChoices.find((c) => c.key === status?.target)?.deck ?? null)
 			: null;
-
-	// ボタンの下に出す補足
-	const noteOf = (key: SceneKey): string => {
-		if (key === "video") {
-			return video
-				? "終わると自動でセットアップへ戻ります"
-				: "動画が選択されていません";
-		}
-		if (key === "deckA" && currentDeck === "A") return "現在のゲームの卓";
-		if (key === "deckB" && currentDeck === "B") return "現在のゲームの卓";
-		return "";
-	};
 
 	const sceneButton = (scene: SceneButton) => {
 		const onProgram = obsConnected && currentScene === scene.sceneName;
@@ -338,9 +325,6 @@ const App = () => {
 				>
 					{onProgram ? `${scene.label} (表示中)` : scene.label}
 				</ColoredButton>
-				<div style={noteStyle} title={noteOf(scene.key)}>
-					{noteOf(scene.key)}
-				</div>
 			</div>
 		);
 	};
@@ -401,13 +385,6 @@ const App = () => {
 									>
 										カメラ: {choice.deck}卓
 									</ColoredButton>
-									<div style={noteStyle}>
-										{cameraDeck === choice.deck
-											? "表示中"
-											: currentDeck === choice.deck
-												? "現在のゲームの卓"
-												: ""}
-									</div>
 								</div>
 							))}
 							<div style={{gridColumn: "1 / 3", textAlign: "center"}}>
@@ -441,7 +418,6 @@ const App = () => {
 									? `カメラ (表示中${cameraDeck ? `: ${cameraDeck}卓` : ""})`
 									: "カメラ"}
 							</ColoredButton>
-							<div style={noteStyle}>押したあとに A卓 / B卓 を選びます</div>
 						</div>
 					)}
 				</div>
