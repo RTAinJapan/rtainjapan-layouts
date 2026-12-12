@@ -105,6 +105,7 @@ const FADER_MAX_DB = 10;
 
 type MainSend = {on: number; lvl: number};
 type ChannelState = {
+	name: string; // 卓に表示する名前 (16 文字まで)。空なら名前なし
 	level: number; // マイク入力レベル (dBFS)。メーターの input L/R に出す
 	mute: number; // 0 | 1
 	fdr: number; // フェーダー (dB)
@@ -112,6 +113,7 @@ type ChannelState = {
 };
 
 const channels: ChannelState[] = Array.from({length: CHANNEL_COUNT}, () => ({
+	name: "",
 	level: SILENT_DB,
 	mute: 0,
 	fdr: FADER_MIN_DB,
@@ -461,6 +463,16 @@ const handleOsc = (m: OscIn): Buffer | null => {
 		return encodeOsc(m.addr, [["f", s.level]]);
 	}
 
+	// /ch/N/name /ch/N/$name  (文字列 1 個を付けて送ると名前を変える)
+	const nameMatch = /^\/ch\/(\d+)\/\$?name$/.exec(m.addr);
+	if (nameMatch) {
+		const s = chState(Number(nameMatch[1]));
+		if (!s) return null;
+		const newName = m.args.find((a): a is string => typeof a === "string");
+		if (newName !== undefined) s.name = newName.slice(0, 16);
+		return encodeOsc(m.addr, [["s", s.name]]);
+	}
+
 	// /ch/N/$mute /ch/N/mute  /ch/N/$fdr /ch/N/fdr
 	const chMatch = /^\/ch\/(\d+)\/\$?(mute|fdr)$/.exec(m.addr);
 	if (chMatch) {
@@ -570,6 +582,9 @@ const startTalk = (ch: number, onMs: number, offMs: number, db: number) => {
 const COMMAND_HELP = `Commands (<ch> は 1 / 1,3 / 1-4 / all):
   level <ch> <dB>               マイク入力レベル (dBFS)。silent で無音 (-128)
   mute <ch> <on|off|1|0>        ミュート
+  name <ch> <名前>              チャンネルの名前。<ch> が複数なら、名前の末尾の数字を 1 ずつ増やす
+                                (例: name 1-4 HS A1 → HS A1, HS A2, HS A3, HS A4)。- で名前を消す
+  names rij                     RTA in Japan の卓に近い名前をまとめて付ける (HS / MIC / GAME / REMOTE ...)
   fdr <ch> <dB>                 フェーダー (dB)。-oo で最下
   fdr <strip> <dB>              ch 以外のフェーダー。<strip> は bus/3 dca/1 のように書く
   main <ch> <1-4> on <on|off>   Main への送り ON/OFF
@@ -623,6 +638,7 @@ const describeChannel = (ch: number): string => {
 		.join(" ");
 	return [
 		`ch${ch}`,
+		s.name ? `"${s.name}"` : "",
 		`level=${s.level <= SILENT_DB ? "silent" : s.level.toFixed(1)}`,
 		`mute=${s.mute ? "on" : "off"}`,
 		`fdr=${formatDb(s.fdr)}`,
@@ -638,12 +654,29 @@ const isDefault = (ch: number): boolean => {
 	return (
 		!!s &&
 		!talks.has(ch) &&
+		s.name === "" &&
 		s.level <= SILENT_DB &&
 		s.mute === 0 &&
 		s.fdr <= FADER_MIN_DB &&
 		s.main.every((m) => m.on === 1 && m.lvl === 0)
 	);
 };
+
+// `names rij` で付ける名前。audio-config の卓プリセットの既定値
+// (A 卓: 走者 1-4 / 解説 5-6 / ゲーム 25-28、B 卓: 走者 13-16 / 解説 17-18 / ゲーム 29-32)
+// に合わせて、ヘッドセット・手持ちマイク・リモートのマイク・ゲーム音・リモートのゲーム音を並べる
+const RIJ_NAMES = [
+	"1-4 HS A1",
+	"5-6 MIC A5",
+	"7-12 REMOTE MIC A1",
+	"13-16 HS B1",
+	"17-18 MIC B5",
+	"19-24 REMOTE MIC B1",
+	"25-28 GAME A1",
+	"29-32 GAME B1",
+	"33-36 REMOTE A1",
+	"37-40 REMOTE B1",
+];
 
 type CommandResult = {ok: boolean; message?: string; waitMs?: number};
 
@@ -670,6 +703,30 @@ const runCommand = (line: string): CommandResult => {
 			const v = parseSwitch(rest[1]);
 			if (!list || v === null) return fail("usage: mute <ch> <on|off>");
 			for (const ch of list) setMute(ch, v);
+			return {ok: true};
+		}
+		case "name": {
+			const list = chs();
+			const base = rest.slice(1).join(" ");
+			if (!list || !base) return fail("usage: name <ch> <name|->");
+			// 末尾の数字を、チャンネルごとに 1 ずつ増やす
+			const numbered = /^(.*?)(\d+)$/.exec(base);
+			list.forEach((ch, i) => {
+				const s = chState(ch);
+				if (!s) return;
+				s.name =
+					base === "-"
+						? ""
+						: (list.length > 1 && numbered
+								? `${numbered[1]}${Number(numbered[2]) + i}`
+								: base
+							).slice(0, 16);
+			});
+			return {ok: true};
+		}
+		case "names": {
+			if (rest[0] !== "rij") return fail("usage: names rij");
+			for (const line of RIJ_NAMES) runCommand(`name ${line}`);
 			return {ok: true};
 		}
 		case "fdr":

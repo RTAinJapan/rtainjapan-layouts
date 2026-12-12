@@ -25,6 +25,9 @@ const Container = styled("div")({
 	transform: "translate(-50%, -50%)",
 	backgroundColor: "white",
 	boxSizing: "border-box",
+	// 幅を決めないと画面の半分までしか広がらず、名前の欄が潰れる
+	width: "min(1200px, 96vw)",
+	maxHeight: "96vh",
 	padding: "16px",
 	display: "grid",
 	gridAutoFlow: "row",
@@ -38,10 +41,10 @@ const RunnerRow = styled("div")({
 });
 
 // 走者・解説で列幅を揃えるための共通グリッド列定義。
-// 列: 名前 / Twitch / Twitter / YouTube (4×等幅) / カメラ / 並べ替え / マイクch / ゲーム音ch
+// 列: 名前 / Twitch / Twitter / YouTube (4×等幅) / カメラ / 並べ替え / マイク / ゲーム音
 // 並べ替えは人物情報側の操作なのでオーディオ列の左に置く。
 // 解説行はカメラ・ゲーム音ch のセルを空 div で埋めて縦位置を揃える。
-const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px 44px 100px 100px";
+const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px 44px 215px 215px";
 
 // 走者=青枠 / 解説=緑枠の枠線色 (パステル寄りの淡い色)
 const ACCENT_RUNNER = "#90caf9";
@@ -117,6 +120,98 @@ const emptySlot = (): AudioSlot => ({
 	commentators: [],
 	games: [],
 });
+
+// ---- チャンネルを名前で選ぶための一覧 ----
+//
+// 走者や解説のマイク・ゲーム音は、WING のチャンネル番号で割り当てる。番号だけでは
+// 分かりにくいので、卓に表示されている名前 (audio-channel-names。extension が WING から
+// 読み取る) を使い、種類ごとにまとめた一覧から選べるようにする。
+//
+// 種類は名前の先頭で見分ける (HS A1 / MIC A5 / REMOTE MIC A1 / GAME A1 / REMOTE A1 の
+// ような名前を想定)。見分けられない名前や、名前のないチャンネルは「その他」に入り、
+// マイクとゲーム音のどちらの一覧からも選べる。
+const WING_CHANNEL_COUNT = 40;
+
+type ChannelKind = "mic" | "game";
+const CHANNEL_GROUPS: Array<{kind: ChannelKind; label: string; test: RegExp}> =
+	[
+		{
+			kind: "mic",
+			label: "リモートのマイク",
+			test: /^REMOTE[\s_-]*MIC(?![a-z])/i,
+		},
+		{kind: "mic", label: "ヘッドセット", test: /^HS(?![a-z])/i},
+		{kind: "mic", label: "手持ちマイク", test: /^MIC(?![a-z])/i},
+		{kind: "game", label: "ゲーム音", test: /^GAME(?![a-z])/i},
+		{kind: "game", label: "リモートのゲーム音", test: /^REMOTE(?![a-z])/i},
+	];
+// 一覧に出す順番
+const GROUP_ORDER: Record<ChannelKind, string[]> = {
+	mic: ["ヘッドセット", "手持ちマイク", "リモートのマイク"],
+	game: ["ゲーム音", "リモートのゲーム音"],
+};
+const OTHER_GROUP = "その他";
+
+// 名前から、そのチャンネルの種類 (一覧のどのまとまりに入れるか) を決める
+const groupOfChannel = (name: string) =>
+	CHANNEL_GROUPS.find((g) => g.test.test(name)) ?? null;
+
+const channelLabel = (ch: number, name: string | undefined) =>
+	name ? `${name} (ch ${ch})` : `ch ${ch}`;
+
+// マイクまたはゲーム音のチャンネルを、名前の一覧から選ぶ。
+// usedBy は、そのチャンネルをいま使っているほかの人 (選ぶと入れ替わる)
+const AudioChannelSelect: FC<{
+	label: string;
+	kind: ChannelKind;
+	value: number;
+	names: Record<string, string>;
+	usedBy: Map<number, string>;
+	onValue: (ch: number) => void;
+}> = ({label, kind, value, names, usedBy, onValue}) => {
+	const groups = new Map<string, number[]>();
+	for (let ch = 1; ch <= WING_CHANNEL_COUNT; ch++) {
+		const group = groupOfChannel(names[String(ch)] ?? "");
+		// もう一方の種類だと分かっているチャンネルは出さない
+		if (group && group.kind !== kind) continue;
+		const key = group?.label ?? OTHER_GROUP;
+		groups.set(key, [...(groups.get(key) ?? []), ch]);
+	}
+	const option = (ch: number) => {
+		const user = usedBy.get(ch);
+		return (
+			<option key={ch} value={ch}>
+				{channelLabel(ch, names[String(ch)])}
+				{user ? ` ・${user} と入れ替え` : ""}
+			</option>
+		);
+	};
+	const listed = [...groups.values()].flat();
+
+	return (
+		<TextField
+			select
+			label={label}
+			size='small'
+			fullWidth
+			value={value}
+			slotProps={{select: {native: true}, inputLabel: {shrink: true}}}
+			onChange={(e) => onValue(Number(e.target.value))}
+		>
+			<option value={-1}>未割当</option>
+			{/* 一覧にない番号が入っていたら、そのまま選べるようにする */}
+			{value !== -1 && !listed.includes(value) && option(value)}
+			{[...GROUP_ORDER[kind], OTHER_GROUP].map((group) => {
+				const chs = groups.get(group);
+				return chs ? (
+					<optgroup key={group} label={group}>
+						{chs.map(option)}
+					</optgroup>
+				) : null;
+			})}
+		</TextField>
+	);
+};
 
 // audio-assignment の current/next スロットを読み書きするフック。
 // 走者/解説の行に統合された ch 入力と、上部の卓セレクターから共有する。
@@ -241,37 +336,81 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 		});
 	};
 
+	const channelNames = useReplicant("audio-channel-names") ?? {};
+
+	// いまの割り当て。長さは走者・解説の人数に合わせ、足りない分は未割当 (-1) で埋める
+	const audioChannels = () => {
+		const fill = (arr: number[] | undefined, length: number) =>
+			Array.from({length}, (_, i) => arr?.[i] ?? -1);
+		return {
+			runners: fill(audioSlot?.runners, run.runners.length),
+			commentators: fill(audioSlot?.commentators, run.commentators.length),
+			games: fill(audioSlot?.games, run.runners.length),
+		};
+	};
+
+	const personLabel = (kind: "runners" | "commentators", idx: number) => {
+		const name =
+			kind === "runners" ? run.runners[idx]?.name : run.commentators[idx]?.name;
+		return `${kind === "runners" ? "走者" : "解説"}${idx + 1}${name ? ` ${name}` : ""}`;
+	};
+
+	// チャンネルを割り当てる。選んだチャンネルをほかの人が使っていたら、その人には
+	// 自分が使っていたチャンネルを渡す (入れ替える)。席を入れ替えたときに、
+	// 同じマイクが 2 人に付いたままにならないようにするため
 	const setAudioCh = (
 		kind: "runners" | "commentators" | "games",
 		idx: number,
 		value: number,
 	) => {
-		const len =
-			kind === "commentators" ? run.commentators.length : run.runners.length;
-		const curArr = audioSlot?.[kind] ?? [];
-		const next: number[] = [];
-		for (let i = 0; i < len; i++) next[i] = curArr[i] ?? -1;
-		next[idx] = value;
-		if (kind === "runners") writeAudioSlot({runners: next});
-		else if (kind === "games") writeAudioSlot({games: next});
-		else writeAudioSlot({commentators: next});
+		const next = audioChannels();
+		const previous = next[kind][idx] ?? -1;
+		if (value !== -1) {
+			// マイクは走者と解説をまたいで、ゲーム音は走者の中で探す
+			const pools =
+				kind === "games"
+					? (["games"] as const)
+					: (["runners", "commentators"] as const);
+			for (const pool of pools) {
+				next[pool].forEach((ch, i) => {
+					if (ch === value && !(pool === kind && i === idx)) {
+						next[pool][i] = previous;
+					}
+				});
+			}
+		}
+		next[kind][idx] = value;
+		writeAudioSlot(next);
+	};
+
+	// そのチャンネルをいま使っている、自分以外の人
+	const usedBy = (kind: "runners" | "commentators" | "games", idx: number) => {
+		const current = audioChannels();
+		const users = new Map<number, string>();
+		const pools =
+			kind === "games"
+				? (["games"] as const)
+				: (["runners", "commentators"] as const);
+		for (const pool of pools) {
+			current[pool].forEach((ch, i) => {
+				if (ch === -1 || (pool === kind && i === idx)) return;
+				users.set(ch, personLabel(pool === "games" ? "runners" : pool, i));
+			});
+		}
+		return users;
 	};
 
 	const audioChField = (
-		label: string,
-		value: number,
-		onValue: (n: number) => void,
+		kind: "runners" | "commentators" | "games",
+		idx: number,
 	) => (
-		<TextField
-			label={label}
-			type='number'
-			size='small'
-			fullWidth
-			value={value}
-			onChange={(e) => {
-				const n = parseInt(e.currentTarget.value, 10);
-				onValue(Number.isNaN(n) ? -1 : n);
-			}}
+		<AudioChannelSelect
+			label={kind === "games" ? "ゲーム音" : "マイク"}
+			kind={kind === "games" ? "game" : "mic"}
+			value={audioChannels()[kind][idx] ?? -1}
+			names={channelNames}
+			usedBy={usedBy(kind, idx)}
+			onValue={(ch) => setAudioCh(kind, idx, ch)}
 		/>
 	);
 
@@ -442,16 +581,8 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 										</IconButton>
 									)}
 								</div>
-								{audioChField(
-									"マイク ch",
-									audioSlot?.runners?.[index] ?? -1,
-									(v) => setAudioCh("runners", index, v),
-								)}
-								{audioChField(
-									"ゲーム音 ch",
-									audioSlot?.games?.[index] ?? -1,
-									(v) => setAudioCh("games", index, v),
-								)}
+								{audioChField("runners", index)}
+								{audioChField("games", index)}
 							</PersonRow>
 						);
 					})}
@@ -534,13 +665,9 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 										</IconButton>
 									)}
 								</div>
-								{/* 解説不在でもマイク ch 欄は常に表示し、走者と縦位置を揃える */}
-								{audioChField(
-									"マイク ch",
-									audioSlot?.commentators?.[index] ?? -1,
-									(v) => setAudioCh("commentators", index, v),
-								)}
-								{/* ゲーム音 ch 列は解説に無いので空セル */}
+								{/* 解説不在でもマイク欄は常に表示し、走者と縦位置を揃える */}
+								{audioChField("commentators", index)}
+								{/* ゲーム音の列は解説に無いので空セル */}
 								<div />
 							</PersonRow>
 						);

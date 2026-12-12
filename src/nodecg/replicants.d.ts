@@ -29,6 +29,7 @@ import {PlayingMusic} from "./generated/playing-music";
 import {CurrentEvent} from "./generated/current-event";
 import {AudioActive} from "./generated/audio-active";
 import {AudioAssignment} from "./generated/audio-assignment";
+import {AudioChannelNames} from "./generated/audio-channel-names";
 import {AudioConfig} from "./generated/audio-config";
 import {AudioStatus} from "./generated/audio-status";
 import {Ending} from "./generated/ending";
@@ -92,6 +93,7 @@ type ReplicantMap = {
 	"current-event": CurrentEvent;
 	"audio-active": AudioActive;
 	"audio-assignment": AudioAssignment;
+	"audio-channel-names": AudioChannelNames;
 	"audio-config": AudioConfig;
 	"audio-status": AudioStatus;
 	ending: Ending;

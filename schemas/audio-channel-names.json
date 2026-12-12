@@ -1,0 +1,8 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"description": "WING のチャンネル番号 (\"1\"〜\"40\") → 卓に表示されている名前。名前のないチャンネルは含めない。WING から定期的に読み取って更新する。繋がっていない間も選べるよう、最後に読めた内容を残す",
+	"additionalProperties": {"type": "string"},
+	"default": {}
+}
