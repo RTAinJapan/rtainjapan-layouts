@@ -100,16 +100,14 @@ const endingScenes: SceneButton[] = [
 		label: "クレジット",
 		sceneName: obsConfig?.creditSceneName ?? "Credit",
 		color: brown,
-		confirm:
-			"クレジットにフェードで切り替えます。A卓・B卓の音を下げ、BGM を上げます。よろしいですか?",
+		confirm: "クレジットに切り替えますか?",
 	},
 	{
 		key: "last",
 		label: "最後の告知",
 		sceneName: obsConfig?.lastSceneName ?? "Last(告知",
 		color: brown,
-		confirm:
-			"最後の告知にフェードで切り替えます (音は変えません)。よろしいですか?",
+		confirm: "最後の告知に切り替えますか?",
 	},
 ];
 
