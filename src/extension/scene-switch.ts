@@ -135,12 +135,12 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		credit: {
 			label: "クレジット",
 			name: obsConfig?.creditTransitionName ?? "フェード",
-			durationMs: obsConfig?.creditTransitionDurationMs ?? 1000,
+			durationMs: obsConfig?.creditTransitionDurationMs ?? 300,
 		},
 		last: {
 			label: "最後の告知",
 			name: obsConfig?.lastTransitionName ?? "フェード",
-			durationMs: obsConfig?.lastTransitionDurationMs ?? 1000,
+			durationMs: obsConfig?.lastTransitionDurationMs ?? 300,
 		},
 	};
 	// カメラのシーンの中にある、それぞれの卓の映像ソース

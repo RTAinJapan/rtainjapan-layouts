@@ -22,7 +22,7 @@
 					"type": "number",
 					"minimum": 50,
 					"maximum": 20000,
-					"default": 1000
+					"default": 300
 				},
 				"lastSceneName": {"type": "string", "default": "Last(告知"},
 				"lastTransitionName": {"type": "string", "default": "フェード"},
@@ -30,7 +30,7 @@
 					"type": "number",
 					"minimum": 50,
 					"maximum": 20000,
-					"default": 1000
+					"default": 300
 				},
 				"cameraDeckASourceName": {
 					"type": "string",
