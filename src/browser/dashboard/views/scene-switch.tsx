@@ -249,9 +249,6 @@ const App = () => {
 							</span>
 						)}
 					</div>
-					<span style={{color: locked ? "inherit" : "#ed6c02"}}>
-						{locked ? "ロック中" : "解除中 (ボタンを押せます)"}
-					</span>
 					<IconButton
 						size='small'
 						color={locked ? "default" : "warning"}
