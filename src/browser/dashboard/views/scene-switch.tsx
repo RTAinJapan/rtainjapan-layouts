@@ -342,7 +342,7 @@ const App = () => {
 					</div>
 					<IconButton
 						size='small'
-						color={locked ? "default" : "warning"}
+						color={locked ? "warning" : "default"}
 						title={locked ? "ロックを解除する" : "ロックする"}
 						aria-label={locked ? "ロックを解除する" : "ロックする"}
 						aria-pressed={!locked}
