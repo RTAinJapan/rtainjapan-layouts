@@ -593,6 +593,9 @@ const App = () => {
 
 	return (
 		<div style={{padding: 12, fontFamily: "sans-serif"}}>
+			{/* <details> の中身は box-sizing を親から引き継げず、幅 100% の入力欄が
+			    枠の分だけはみ出す。中身の先頭で指定し直す */}
+			<style>{"details > * { box-sizing: border-box; }"}</style>
 			<div
 				style={{
 					display: "flex",
