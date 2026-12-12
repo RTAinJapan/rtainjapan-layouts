@@ -1,5 +1,7 @@
 import "../styles/global";
 
+import {useState} from "react";
+
 import CssBaseline from "@mui/material/CssBaseline";
 import LinearProgress from "@mui/material/LinearProgress";
 import {
@@ -7,7 +9,8 @@ import {
 	ThemeProvider,
 	type PaletteColorOptions,
 } from "@mui/material/styles";
-import {blueGrey, green, lightBlue, purple} from "@mui/material/colors";
+import {blueGrey, green, lightBlue, orange, purple} from "@mui/material/colors";
+import Button from "@mui/material/Button";
 import {ColoredButton} from "../components/lib/colored-button";
 import {useReplicant} from "../../use-replicant";
 import {render} from "../../render";
@@ -53,6 +56,24 @@ const scenes: Array<{
 	},
 ];
 
+// カメラは A 卓・B 卓で同じシーンを使い、どちらの卓を映すか (= どちらの音を使うか) を
+// 押してから選ぶ。挨拶のときに使うシーンで、どちらの卓になるかはその場で決まるため
+const cameraSceneName = obsConfig?.cameraSceneName ?? "Camera Only";
+const cameraChoices: Array<{
+	key: "cameraA" | "cameraB";
+	deck: "A" | "B";
+	color: PaletteColorOptions;
+}> = [
+	{key: "cameraA", deck: "A", color: green},
+	{key: "cameraB", deck: "B", color: lightBlue},
+];
+
+const buttonStyle: React.CSSProperties = {
+	height: 56,
+	fontSize: 16,
+	fontWeight: 700,
+};
+
 // 切替の途中で、いま何をしているか
 const phaseLabel: Record<SceneSwitch["phase"], string> = {
 	idle: "",
@@ -95,6 +116,8 @@ const App = () => {
 	const video = useReplicant("video-control");
 	const videos = useReplicant("assets:interval-video");
 	const assignment = useReplicant("audio-assignment");
+	// カメラのボタンを押して、映す卓を選んでいる途中か
+	const [choosingCamera, setChoosingCamera] = useState(false);
 
 	const obsConnected = Boolean(currentScene);
 	const running = status?.running ?? false;
@@ -102,6 +125,13 @@ const App = () => {
 	const videoName = video
 		? (videos?.find((v) => v.url === video.path)?.name ?? video.path)
 		: null;
+
+	// カメラのシーンを表示中で、映している卓 (このパネルから切り替えたときだけ分かる)
+	const onCamera = obsConnected && currentScene === cameraSceneName;
+	const cameraDeck =
+		onCamera && !status?.error
+			? (cameraChoices.find((c) => c.key === status?.target)?.deck ?? null)
+			: null;
 
 	// ボタンの下に出す補足
 	const noteOf = (key: SceneKey): string => {
@@ -148,8 +178,9 @@ const App = () => {
 											running ||
 											onProgram ||
 											(scene.key === "video" && !video),
-										style: {height: 56, fontSize: 16, fontWeight: 700},
+										style: buttonStyle,
 										onClick: () => {
+											setChoosingCamera(false);
 											nodecg.sendMessage("scene:switch", scene.key);
 										},
 									}}
@@ -162,6 +193,69 @@ const App = () => {
 							</div>
 						);
 					})}
+					{choosingCamera ? (
+						<>
+							{cameraChoices.map((choice) => (
+								<div key={choice.key} style={{minWidth: 0}}>
+									<ColoredButton
+										color={choice.color}
+										ButtonProps={{
+											fullWidth: true,
+											size: "large",
+											disabled:
+												!obsConnected || running || cameraDeck === choice.deck,
+											style: buttonStyle,
+											onClick: () => {
+												setChoosingCamera(false);
+												nodecg.sendMessage("scene:switch", choice.key);
+											},
+										}}
+									>
+										カメラ: {choice.deck}卓
+									</ColoredButton>
+									<div style={noteStyle}>
+										{cameraDeck === choice.deck
+											? "表示中"
+											: currentDeck === choice.deck
+												? "現在のゲームの卓"
+												: ""}
+									</div>
+								</div>
+							))}
+							<div style={{gridColumn: "1 / 3", textAlign: "center"}}>
+								<span style={{fontSize: 13, marginRight: 8}}>
+									カメラで映す卓 (音もその卓になります) を選んでください
+								</span>
+								<Button
+									variant='text'
+									size='small'
+									onClick={() => setChoosingCamera(false)}
+								>
+									やめる
+								</Button>
+							</div>
+						</>
+					) : (
+						<div style={{gridColumn: "1 / 3", minWidth: 0}}>
+							<ColoredButton
+								color={orange}
+								ButtonProps={{
+									fullWidth: true,
+									size: "large",
+									// 表示中でも、映す卓を変えられるように押せるままにする
+									variant: onCamera ? "outlined" : "contained",
+									disabled: !obsConnected || running,
+									style: buttonStyle,
+									onClick: () => setChoosingCamera(true),
+								}}
+							>
+								{onCamera
+									? `カメラ (表示中${cameraDeck ? `: ${cameraDeck}卓` : ""})`
+									: "カメラ"}
+							</ColoredButton>
+							<div style={noteStyle}>押したあとに A卓 / B卓 を選びます</div>
+						</div>
+					)}
 				</div>
 				<div style={{height: 4, marginTop: 4}}>
 					{running && <LinearProgress />}

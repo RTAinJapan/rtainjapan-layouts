@@ -16,7 +16,7 @@
 		},
 		"target": {
 			"type": ["string", "null"],
-			"enum": ["setup", "deckA", "deckB", "video", null],
+			"enum": ["setup", "deckA", "deckB", "video", "cameraA", "cameraB", null],
 			"description": "最後に要求された切替先"
 		},
 		"startedAt": {

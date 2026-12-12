@@ -15,6 +15,15 @@
 				"deckASceneName": {"type": "string", "default": "Game A"},
 				"deckBSceneName": {"type": "string", "default": "Game B"},
 				"videoSceneName": {"type": "string", "default": "動画再生"},
+				"cameraSceneName": {"type": "string", "default": "Camera Only"},
+				"cameraDeckASourceName": {
+					"type": "string",
+					"default": "INPUT - Game A"
+				},
+				"cameraDeckBSourceName": {
+					"type": "string",
+					"default": "INPUT - Game B"
+				},
 				"autoRecord": {"type": "boolean", "default": false}
 			},
 			"additionalProperties": false,

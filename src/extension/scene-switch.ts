@@ -7,13 +7,18 @@ import type {SceneSwitch} from "../nodecg/generated/scene-switch";
 /**
  * ダッシュボードの操作で、OBS のシーン・WING のフェーダー・幕間動画をまとめて切り替える。
  *
- * 切替先は 4 つ。それぞれ 1 本のストリップが対応し、切替先のものを既定値まで上げて、
+ * 切替先ごとに 1 本のストリップが対応し、切替先のものを既定値まで上げて、
  * ほかを最下まで下げる。
  *
- *   setup : セットアップ      → BGM
- *   deckA : A 卓のゲーム      → A 卓の音をまとめたストリップ
- *   deckB : B 卓のゲーム      → B 卓の音をまとめたストリップ
- *   video : 幕間動画          → 動画の音声
+ *   setup   : セットアップ          → BGM
+ *   deckA   : A 卓のゲーム          → A 卓の音をまとめたストリップ
+ *   deckB   : B 卓のゲーム          → B 卓の音をまとめたストリップ
+ *   video   : 幕間動画              → 動画の音声
+ *   cameraA : カメラ (A 卓を映す)   → A 卓の音をまとめたストリップ
+ *   cameraB : カメラ (B 卓を映す)   → B 卓の音をまとめたストリップ
+ *
+ * カメラは A 卓・B 卓で同じシーンを使う。どちらの卓を映すかは、シーンの中の
+ * 映像ソースの表示 / 非表示で切り替える (シーンを切り替える直前に行う)。
  *
  * 流れ (`scene:switch` を受けたとき) は、オーディオ担当が手で行っていた手順と同じ 3 段階。
  * ゲーム画面とトランジションの間は BGM を流さない、という決まりを守るための順番になっている。
@@ -49,6 +54,8 @@ const STRIP_OF_SCENE: Record<SceneKey, StripKey> = {
 	deckA: "deckA",
 	deckB: "deckB",
 	video: "video",
+	cameraA: "deckA",
+	cameraB: "deckB",
 };
 
 const STRIP_LABEL: Record<StripKey, string> = {
@@ -99,11 +106,19 @@ const transitionMsOf = (
 export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 	const log = new nodecg.Logger("scene-switch");
 	const obsConfig = nodecg.bundleConfig.obs;
+	const cameraSceneName = obsConfig?.cameraSceneName ?? "Camera Only";
 	const sceneNames: Record<SceneKey, string> = {
 		setup: obsConfig?.setupSceneName ?? "Setup",
 		deckA: obsConfig?.deckASceneName ?? "Game A",
 		deckB: obsConfig?.deckBSceneName ?? "Game B",
 		video: obsConfig?.videoSceneName ?? "動画再生",
+		cameraA: cameraSceneName,
+		cameraB: cameraSceneName,
+	};
+	// カメラのシーンの中にある、それぞれの卓の映像ソース
+	const cameraSources = {
+		cameraA: obsConfig?.cameraDeckASourceName ?? "INPUT - Game A",
+		cameraB: obsConfig?.cameraDeckBSourceName ?? "INPUT - Game B",
 	};
 
 	const statusRep = nodecg.Replicant("scene-switch", {persistent: false});
@@ -198,6 +213,20 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			: null;
 	});
 
+	// カメラのシーンで、映す卓の映像ソースだけを表示する。
+	// 先に表示してから隠すので、表示中に切り替えても何も映らない瞬間はできない
+	const showCameraSource = async (
+		obs: ObsController,
+		target: "cameraA" | "cameraB",
+	) => {
+		const show = cameraSources[target];
+		const hide = cameraSources[target === "cameraA" ? "cameraB" : "cameraA"];
+		// ソース名を空にしてあれば、表示の切替は行わない (音だけを切り替える)
+		if (!show || !hide) return;
+		await obs.setSceneItemEnabled(cameraSceneName, show, true);
+		await obs.setSceneItemEnabled(cameraSceneName, hide, false);
+	};
+
 	let sequence = 0;
 
 	const run = async (target: SceneKey) => {
@@ -241,6 +270,9 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		const plan = planFade(target, warnings);
 		const leavingVideo =
 			target !== "video" && currentSceneRep.value === sceneNames.video;
+		// すでにそのシーンにいる (カメラで映す卓だけを変える場合など)。
+		// OBS のトランジションは起きないので、音だけを短い時間で入れ替える
+		const sameScene = currentSceneRep.value === sceneNames[target];
 		report("before");
 
 		const allRamps = [...plan.before, ...plan.transition, ...plan.after];
@@ -262,10 +294,10 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			fadeOut: fadeConfig?.fadeOutCurve ?? "linear",
 		} as const;
 		const standaloneMs = fadeConfig?.standaloneFadeMs ?? 2000;
-		durationMs = transitionMsOf(
-			transition,
-			fadeConfig?.fallbackDurationMs ?? 500,
-		);
+		const fallbackMs = fadeConfig?.fallbackDurationMs ?? 500;
+		durationMs = sameScene
+			? fallbackMs
+			: transitionMsOf(transition, fallbackMs);
 
 		// ---- 1. 前: BGM を下げ切ってから切り替える ----
 		// 動画は頭出ししておき、トランジションの間は最初のフレームを見せる
@@ -280,11 +312,15 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		// ---- 2. 中: シーンを切り替え、トランジションの間に A 卓 / B 卓を動かす ----
 		// スティンガーの映像の終わりは OBS の通知で知る
 		// (通知は切替の指示より後に来るので、指示の前に待ち始める)
-		const transitionVideoEnd = transition?.stinger
-			? obs.waitForTransitionVideoEnd(durationMs + VIDEO_END_GRACE_MS)
-			: sleep(durationMs);
+		const transitionVideoEnd =
+			transition?.stinger && !sameScene
+				? obs.waitForTransitionVideoEnd(durationMs + VIDEO_END_GRACE_MS)
+				: sleep(durationMs);
 		try {
-			await obs.setProgramScene(sceneNames[target]);
+			if (target === "cameraA" || target === "cameraB") {
+				await showCameraSource(obs, target);
+			}
+			if (!sameScene) await obs.setProgramScene(sceneNames[target]);
 		} catch (error: unknown) {
 			if (!alive()) return;
 			abort(

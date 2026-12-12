@@ -4,6 +4,7 @@
 //   - 接続 (Hello → Identify → Identified)。認証はなし (パスワードは何でも通る)。
 //     メッセージは MessagePack (obs-websocket-js の既定) と JSON のどちらでも受ける
 //   - GetCurrentProgramScene / SetCurrentProgramScene / GetCurrentSceneTransition
+//   - GetSceneItemId / SetSceneItemEnabled (カメラのシーンで映す卓を切り替える用)
 //   - GetRecordStatus / StartRecord / StopRecord (自動録画用)
 //   - イベント CurrentProgramSceneChanged / SceneTransitionStarted / SceneTransitionEnded /
 //     SceneTransitionVideoEnded / RecordStateChanged
@@ -26,7 +27,10 @@ const USAGE = `Usage: npx tsx src/extension/debug/fake-obs.ts [options]
 
 Options:
   --port <port>        待ち受けポート (既定 4455)
-  --scenes <a,b,...>   シーン名をカンマ区切りで (既定 "Setup,Game A,Game B,動画再生")
+  --scenes <a,b,...>   シーン名をカンマ区切りで (既定 "Setup,Game A,Game B,動画再生,Camera Only")
+  --items <spec>       シーンの中のソース (既定 "Camera Only:INPUT - Game A,INPUT - Game B")
+                       "<シーン>:<ソース>,<ソース>" の形で、; で区切って複数書ける。
+                       最初のソースだけが表示された状態で始まる
   --transition <spec>  トランジション (既定 "fade 500")
                          fade <ms>                 フェード
                          cut                       カット
@@ -40,7 +44,14 @@ const {values: opts} = (() => {
 		return parseArgs({
 			options: {
 				port: {type: "string", default: "4455"},
-				scenes: {type: "string", default: "Setup,Game A,Game B,動画再生"},
+				scenes: {
+					type: "string",
+					default: "Setup,Game A,Game B,動画再生,Camera Only",
+				},
+				items: {
+					type: "string",
+					default: "Camera Only:INPUT - Game A,INPUT - Game B",
+				},
 				transition: {type: "string", default: "fade 500"},
 				verbose: {type: "boolean", short: "v", default: false},
 				help: {type: "boolean", short: "h", default: false},
@@ -99,6 +110,22 @@ if (scenes.length === 0) {
 	console.error("--scenes: no scene names");
 	process.exit(2);
 }
+// シーン名 → その中のソース (シーンアイテム)
+type SceneItem = {id: number; sourceName: string; enabled: boolean};
+const sceneItems = new Map<string, SceneItem[]>();
+for (const part of (opts.items ?? "").split(";")) {
+	const [sceneName, sources] = part.split(":");
+	if (!sceneName?.trim() || !sources) continue;
+	sceneItems.set(
+		sceneName.trim(),
+		sources
+			.split(",")
+			.map((name) => name.trim())
+			.filter(Boolean)
+			.map((sourceName, i) => ({id: i + 1, sourceName, enabled: i === 0})),
+	);
+}
+
 const initialTransition = parseTransition(opts.transition ?? "");
 if (!initialTransition) {
 	console.error(`--transition: invalid value "${opts.transition}"`);
@@ -251,6 +278,37 @@ const handleRequest = (
 			setScene(sceneName);
 			return {ok: true};
 		}
+		case "GetSceneItemId": {
+			const item = sceneItems
+				.get(String(requestData?.["sceneName"]))
+				?.find((it) => it.sourceName === requestData?.["sourceName"]);
+			if (!item) {
+				return {
+					ok: false,
+					code: 600, // ResourceNotFound
+					comment: `No scene items were found in scene \`${String(requestData?.["sceneName"])}\` with the name \`${String(requestData?.["sourceName"])}\`.`,
+				};
+			}
+			return {ok: true, data: {sceneItemId: item.id}};
+		}
+		case "SetSceneItemEnabled": {
+			const sceneName = String(requestData?.["sceneName"]);
+			const item = sceneItems
+				.get(sceneName)
+				?.find((it) => it.id === requestData?.["sceneItemId"]);
+			if (!item) {
+				return {
+					ok: false,
+					code: 600, // ResourceNotFound
+					comment: `No scene items were found in scene \`${sceneName}\` with the ID \`${String(requestData?.["sceneItemId"])}\`.`,
+				};
+			}
+			item.enabled = requestData?.["sceneItemEnabled"] === true;
+			log(
+				`item: "${sceneName}" / "${item.sourceName}" ${item.enabled ? "shown" : "hidden"}`,
+			);
+			return {ok: true};
+		}
 		case "GetCurrentSceneTransition":
 			return {
 				ok: true,
@@ -390,6 +448,14 @@ const runCommand = (line: string): string => {
 			return [
 				`scene: "${currentScene}" (scenes: ${scenes.join(", ")})`,
 				`transition: ${describeTransition(transition)}`,
+				...[...sceneItems].map(
+					([sceneName, items]) =>
+						`items in "${sceneName}": ${items
+							.map(
+								(it) => `${it.sourceName}=${it.enabled ? "shown" : "hidden"}`,
+							)
+							.join(", ")}`,
+				),
 				`recording: ${recording ? "on" : "off"}`,
 				`clients: ${[...clients].map((c) => c.name).join(", ") || "none"}`,
 			].join("\n");

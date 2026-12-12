@@ -43,6 +43,12 @@ export type ObsController = {
 	getTransition: () => Promise<ObsTransition>;
 	/** プログラムのシーンを切り替える。OBS で選ばれているトランジションが使われる */
 	setProgramScene: (sceneName: string) => Promise<void>;
+	/** シーンの中のソースを表示 / 非表示にする */
+	setSceneItemEnabled: (
+		sceneName: string,
+		sourceName: string,
+		enabled: boolean,
+	) => Promise<void>;
 	/**
 	 * 次にトランジションの映像が終わる (スティンガーが画面から消える) まで待つ。
 	 * timeoutMs たっても終わらなければ、そこで待つのをやめる。
@@ -211,6 +217,20 @@ export const setupObs = (nodecg: NodeCG): ObsController | null => {
 			await withTimeout(
 				obs.call("SetCurrentProgramScene", {sceneName}),
 				"SetCurrentProgramScene",
+			);
+		},
+		setSceneItemEnabled: async (sceneName, sourceName, enabled) => {
+			const {sceneItemId} = await withTimeout(
+				obs.call("GetSceneItemId", {sceneName, sourceName}),
+				"GetSceneItemId",
+			);
+			await withTimeout(
+				obs.call("SetSceneItemEnabled", {
+					sceneName,
+					sceneItemId,
+					sceneItemEnabled: enabled,
+				}),
+				"SetSceneItemEnabled",
 			);
 		},
 		waitForTransitionVideoEnd: (timeoutMs) =>
