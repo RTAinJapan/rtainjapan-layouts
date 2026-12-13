@@ -125,11 +125,11 @@ const chState = (ch: number): ChannelState | undefined => channels[ch - 1];
 
 // チャンネル以外のストリップ。フェーダーとミュートだけ持つ (メーターは無音)
 const STRIP_COUNTS = {aux: 8, bus: 16, main: 4, mtx: 8, dca: 16} as const;
-type StripState = {mute: number; fdr: number};
+type StripState = {name: string; mute: number; fdr: number};
 const strips = new Map<string, StripState>();
 for (const [kind, count] of Object.entries(STRIP_COUNTS)) {
 	for (let n = 1; n <= count; n++) {
-		strips.set(`${kind}/${n}`, {mute: 0, fdr: FADER_MIN_DB});
+		strips.set(`${kind}/${n}`, {name: "", mute: 0, fdr: FADER_MIN_DB});
 	}
 }
 
@@ -463,10 +463,15 @@ const handleOsc = (m: OscIn): Buffer | null => {
 		return encodeOsc(m.addr, [["f", s.level]]);
 	}
 
-	// /ch/N/name /ch/N/$name  (文字列 1 個を付けて送ると名前を変える)
-	const nameMatch = /^\/ch\/(\d+)\/\$?name$/.exec(m.addr);
+	// /ch/N/name /ch/N/$name /aux/N/name など (文字列 1 個を付けて送ると名前を変える)
+	const nameMatch = /^\/(ch|aux|bus|main|mtx|dca)\/(\d+)\/\$?name$/.exec(
+		m.addr,
+	);
 	if (nameMatch) {
-		const s = chState(Number(nameMatch[1]));
+		const s =
+			nameMatch[1] === "ch"
+				? chState(Number(nameMatch[2]))
+				: strips.get(`${nameMatch[1]}/${Number(nameMatch[2])}`);
 		if (!s) return null;
 		const newName = m.args.find((a): a is string => typeof a === "string");
 		if (newName !== undefined) s.name = newName.slice(0, 16);
@@ -584,6 +589,7 @@ const COMMAND_HELP = `Commands (<ch> は 1 / 1,3 / 1-4 / all):
   mute <ch> <on|off|1|0>        ミュート
   name <ch> <名前>              チャンネルの名前。<ch> が複数なら、名前の末尾の数字を 1 ずつ増やす
                                 (例: name 1-4 HS A1 → HS A1, HS A2, HS A3, HS A4)。- で名前を消す
+  name <strip> <名前>           ch 以外の名前。<strip> は aux/1 aux/1-4 のように書く
   names rij                     RTA in Japan の卓に近い名前をまとめて付ける (HS / MIC / GAME / REMOTE ...)
   fdr <ch> <dB>                 フェーダー (dB)。-oo で最下
   fdr <strip> <dB>              ch 以外のフェーダー。<strip> は bus/3 dca/1 のように書く
@@ -662,9 +668,10 @@ const isDefault = (ch: number): boolean => {
 	);
 };
 
-// `names rij` で付ける名前。audio-config の卓プリセットの既定値
-// (A 卓: 走者 1-4 / 解説 5-6 / ゲーム 25-28、B 卓: 走者 13-16 / 解説 17-18 / ゲーム 29-32)
-// に合わせて、ヘッドセット・手持ちマイク・リモートのマイク・ゲーム音・リモートのゲーム音を並べる
+// `names rij` で付ける名前。RTA in Japan の卓 (2026 年冬の実機) に合わせる。
+// audio-config の卓プリセットの既定値
+// (A 卓: 走者 ch 1-4 / 解説 5-6 / ゲーム 25-28、B 卓: 走者 13-16 / 解説 17-18 / ゲーム 29-32)
+// と同じ並び。リモートのゲーム音は aux 1-8 にまとめてある
 const RIJ_NAMES = [
 	"1-4 HS A1",
 	"5-6 MIC A5",
@@ -674,9 +681,30 @@ const RIJ_NAMES = [
 	"19-24 REMOTE MIC B1",
 	"25-28 GAME A1",
 	"29-32 GAME B1",
-	"33-36 REMOTE A1",
-	"37-40 REMOTE B1",
+	"33 MUSIC",
+	"34 CROWD",
+	"35 MAIN OBS",
+	"36 TEST",
+	"38-39 STAGE TALKBACK",
+	"40 TALKBACK",
+	"aux/1-4 REMOTE A1",
+	"aux/5-8 REMOTE B1",
 ];
+
+// `aux/1-4` のような ch 以外のストリップの範囲。当てはまらなければ null
+const parseStripRange = (spec: string | undefined): StripState[] | null => {
+	const m = /^(aux|bus|main|mtx|dca)\/(\d+)(?:-(\d+))?$/.exec(spec ?? "");
+	if (!m) return null;
+	const from = Number(m[2]);
+	const to = m[3] !== undefined ? Number(m[3]) : from;
+	const result: StripState[] = [];
+	for (let n = Math.min(from, to); n <= Math.max(from, to); n++) {
+		const s = strips.get(`${m[1]}/${n}`);
+		if (!s) return null;
+		result.push(s);
+	}
+	return result;
+};
 
 type CommandResult = {ok: boolean; message?: string; waitMs?: number};
 
@@ -706,13 +734,12 @@ const runCommand = (line: string): CommandResult => {
 			return {ok: true};
 		}
 		case "name": {
-			const list = chs();
+			const list = parseStripRange(rest[0]) ?? chs()?.map(chState);
 			const base = rest.slice(1).join(" ");
-			if (!list || !base) return fail("usage: name <ch> <name|->");
-			// 末尾の数字を、チャンネルごとに 1 ずつ増やす
+			if (!list || !base) return fail("usage: name <ch|strip> <name|->");
+			// 末尾の数字を、ストリップごとに 1 ずつ増やす
 			const numbered = /^(.*?)(\d+)$/.exec(base);
-			list.forEach((ch, i) => {
-				const s = chState(ch);
+			list.forEach((s, i) => {
 				if (!s) return;
 				s.name =
 					base === "-"

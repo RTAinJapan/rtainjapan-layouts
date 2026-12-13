@@ -124,24 +124,29 @@
 			},
 			"required": ["target", "levelDb"]
 		},
+		"assignStrip": {
+			"type": "string",
+			"pattern": "^(ch|aux)/[1-9][0-9]?$",
+			"description": "走者・解説に割り当てる WING のストリップ。`ch/25` (チャンネル 1..40) か `aux/1` (aux 1..8)"
+		},
 		"deckTemplate": {
 			"type": "object",
 			"additionalProperties": false,
 			"properties": {
 				"runners": {
 					"type": "array",
-					"items": {"type": "number"},
-					"description": "runner index → マイク WING channel-strip 番号"
+					"items": {"$ref": "#/definitions/assignStrip"},
+					"description": "runner index → マイクのストリップ"
 				},
 				"commentators": {
 					"type": "array",
-					"items": {"type": "number"},
-					"description": "commentator index → マイク WING channel-strip 番号"
+					"items": {"$ref": "#/definitions/assignStrip"},
+					"description": "commentator index → マイクのストリップ"
 				},
 				"games": {
 					"type": "array",
-					"items": {"type": "number"},
-					"description": "runner index → ゲーム音 WING channel-strip 番号"
+					"items": {"$ref": "#/definitions/assignStrip"},
+					"description": "runner index → ゲーム音のストリップ"
 				}
 			},
 			"required": ["runners", "commentators", "games"]
@@ -159,14 +164,14 @@
 		"mainSendThresholdDb": -60,
 		"decks": {
 			"A": {
-				"runners": [1, 2, 3, 4],
-				"commentators": [5, 6],
-				"games": [25, 26, 27, 28]
+				"runners": ["ch/1", "ch/2", "ch/3", "ch/4"],
+				"commentators": ["ch/5", "ch/6"],
+				"games": ["ch/25", "ch/26", "ch/27", "ch/28"]
 			},
 			"B": {
-				"runners": [13, 14, 15, 16],
-				"commentators": [17, 18],
-				"games": [29, 30, 31, 32]
+				"runners": ["ch/13", "ch/14", "ch/15", "ch/16"],
+				"commentators": ["ch/17", "ch/18"],
+				"games": ["ch/29", "ch/30", "ch/31", "ch/32"]
 			}
 		},
 		"sceneFade": {

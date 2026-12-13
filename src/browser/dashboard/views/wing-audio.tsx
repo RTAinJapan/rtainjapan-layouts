@@ -9,6 +9,7 @@ import UndoIcon from "@mui/icons-material/Undo";
 import {useReplicant} from "../../use-replicant";
 import {render} from "../../render";
 import type {AudioConfig} from "../../../nodecg/generated/audio-config";
+import {parseStrip, stripId} from "../../../extension/lib/strip";
 
 // このパネルは「イベント開始前に1回だけ設定して放置」する内容に限定する。
 //   - WING 接続情報 (IP / ポート / 閾値 / 配信 Main bus)
@@ -30,15 +31,62 @@ const labelStyle: React.CSSProperties = {
 	marginBottom: 2,
 };
 
-const fmtCsv = (arr?: number[]) => (arr ?? []).join(", ");
-const parseCsv = (csv: string): number[] =>
-	csv
-		.split(",")
-		.map((s) => parseInt(s.trim(), 10))
-		.filter((n) => !Number.isNaN(n));
+const fmtCsv = (arr?: string[]) => (arr ?? []).join(", ");
+
+// 卓プリセットの 1 欄を解釈する。`ch/1, aux/2` のようにカンマ区切りで書く。
+// 数字だけなら ch とみなす (`1` → `ch/1`)。解釈できなかったものは bad に入れる
+const parseStripList = (csv: string): {value: string[]; bad: string[]} => {
+	const value: string[] = [];
+	const bad: string[] = [];
+	for (const token of csv.split(",")) {
+		const t = token.trim().toLowerCase();
+		if (t === "") continue;
+		const ref = parseStrip(/^\d+$/.test(t) ? `ch/${t}` : t);
+		if (ref) value.push(stripId(ref));
+		else bad.push(token.trim());
+	}
+	return {value, bad};
+};
 
 type DeckText = {runners: string; commentators: string; games: string};
 type DecksText = {A: DeckText; B: DeckText};
+type DeckField = `deck.${keyof DecksText}.${keyof DeckText}`;
+
+const deckRowLabels: Record<keyof DeckText, string> = {
+	runners: "走者",
+	commentators: "解説",
+	games: "ゲーム音",
+};
+
+// 卓プリセットを解釈する。直せない入力があれば、どの欄が何で駄目かをすべて返す
+const parseDecks = (
+	text: DecksText,
+):
+	| {value: NonNullable<AudioConfig["decks"]>; errors: []}
+	| {value: null; errors: Array<{field: DeckField; message: string}>} => {
+	const errors: Array<{field: DeckField; message: string}> = [];
+	const deck = (d: keyof DecksText) => {
+		const kinds = ["runners", "commentators", "games"] as const;
+		const [runners, commentators, games] = kinds.map((kind) => {
+			const {value, bad} = parseStripList(text[d][kind]);
+			if (bad.length > 0) {
+				errors.push({
+					field: `deck.${d}.${kind}`,
+					message: `${d}卓プリセットの${deckRowLabels[kind]}: 「${bad.join("」「")}」は ch/1〜ch/40 か aux/1〜aux/8 で入力してください`,
+				});
+			}
+			return value;
+		});
+		return {
+			runners: runners ?? [],
+			commentators: commentators ?? [],
+			games: games ?? [],
+		};
+	};
+	const value = {A: deck("A"), B: deck("B")};
+	if (errors.length > 0) return {value: null, errors};
+	return {value, errors: []};
+};
 
 const decksToText = (decks?: AudioConfig["decks"]): DecksText => ({
 	A: {
@@ -348,11 +396,14 @@ const DeckTemplates = ({
 	readDecks,
 	decksText,
 	edit,
+	invalid,
 	onText,
 }: {
 	readDecks: AudioConfig["decks"];
 	decksText: DecksText;
 	edit: boolean;
+	// エラーのある入力欄
+	invalid: ReadonlySet<string>;
 	onText: (d: "A" | "B", kind: keyof DeckText, value: string) => void;
 }) => {
 	const rows: Array<{
@@ -360,9 +411,9 @@ const DeckTemplates = ({
 		label: string;
 		placeholder: string;
 	}> = [
-		{kind: "runners", label: "走者", placeholder: "1, 2, ..."},
-		{kind: "commentators", label: "解説", placeholder: "5, ..."},
-		{kind: "games", label: "ゲーム音", placeholder: "9, 11, ..."},
+		{kind: "runners", label: "走者", placeholder: "ch/1, ch/2, ..."},
+		{kind: "commentators", label: "解説", placeholder: "ch/5, ..."},
+		{kind: "games", label: "ゲーム音", placeholder: "ch/25, aux/1, ..."},
 	];
 
 	return (
@@ -371,7 +422,8 @@ const DeckTemplates = ({
 				卓プリセット
 			</summary>
 			<div style={{marginTop: 8, fontSize: 12, opacity: 0.7}}>
-				WINGのチャンネル番号 (1..40)をカンマ区切りで入力
+				WINGのストリップを ch/1 (ch 1〜40) や aux/1 (aux 1〜8)
+				のようにカンマ区切りで入力。数字だけなら ch
 			</div>
 			{(["A", "B"] as const).map((d) => (
 				<div key={d} style={{marginTop: 6}}>
@@ -393,7 +445,8 @@ const DeckTemplates = ({
 									}
 									disabled={!edit}
 									placeholder={r.placeholder}
-									style={{width: "100%"}}
+									aria-invalid={invalid.has(`deck.${d}.${r.kind}`)}
+									style={inputStyle(invalid.has(`deck.${d}.${r.kind}`))}
 									onChange={(e) => onText(d, r.kind, e.currentTarget.value)}
 								/>
 							</div>
@@ -566,6 +619,11 @@ const App = () => {
 	// 確定に失敗したら、直るまで入力のエラーを出し続ける
 	const [showErrors, setShowErrors] = useState(false);
 	const fadeErrors = edit && showErrors ? parseFade(fadeText).errors : [];
+	const deckErrors = edit && showErrors ? parseDecks(decksText).errors : [];
+	const inputErrors: Array<{field: string; message: string}> = [
+		...fadeErrors,
+		...deckErrors,
+	];
 
 	// 非編集中は replicant の最新値をドラフトに同期する。
 	// 編集中は外部更新でドラフトを上書きしない。
@@ -583,7 +641,8 @@ const App = () => {
 
 	const confirm = () => {
 		const {value: sceneFade} = parseFade(fadeText);
-		if (!sceneFade) {
+		const {value: decks} = parseDecks(decksText);
+		if (!sceneFade || !decks) {
 			setShowErrors(true);
 			return;
 		}
@@ -600,18 +659,7 @@ const App = () => {
 			hysteresisDb: draft.hysteresisDb ?? 3,
 			holdMs: draft.holdMs ?? 300,
 			mainSendThresholdDb: draft.mainSendThresholdDb ?? -60,
-			decks: {
-				A: {
-					runners: parseCsv(decksText.A.runners),
-					commentators: parseCsv(decksText.A.commentators),
-					games: parseCsv(decksText.A.games),
-				},
-				B: {
-					runners: parseCsv(decksText.B.runners),
-					commentators: parseCsv(decksText.B.commentators),
-					games: parseCsv(decksText.B.games),
-				},
-			},
+			decks,
 			sceneFade,
 		};
 		configRep.value = cleaned;
@@ -660,9 +708,9 @@ const App = () => {
 				)}
 			</div>
 			{/* 入力のエラーは、どの欄のものでもここにまとめて出す。該当の欄は赤枠にする */}
-			{fadeErrors.length > 0 && (
+			{inputErrors.length > 0 && (
 				<div style={{color: "#ef4444", fontSize: 12, marginBottom: 8}}>
-					{fadeErrors.map((e) => (
+					{inputErrors.map((e) => (
 						<div key={e.field}>{e.message}</div>
 					))}
 				</div>
@@ -678,6 +726,7 @@ const App = () => {
 				readDecks={config?.decks}
 				decksText={decksText}
 				edit={edit}
+				invalid={new Set(deckErrors.map((e) => e.field))}
 				onText={setText}
 			/>
 		</div>
