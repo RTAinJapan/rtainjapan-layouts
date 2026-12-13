@@ -13,6 +13,7 @@ import type {AudioConfig} from "../../../nodecg/generated/audio-config";
 // このパネルは「イベント開始前に1回だけ設定して放置」する内容に限定する。
 //   - WING 接続情報 (IP / ポート / 閾値 / 配信 Main bus)
 //   - 卓 (A/B) プリセットのデフォルト ch
+//   - シーン切替に連動して動かすフェーダー (「シーン切替」パネルから使う)
 // 各 run の卓選択・走者/解説 ch 入力は配信担当ダッシュボード (tech) の
 // 「編集：現在/次のゲーム」モーダル側で行う (schedule/edit.tsx)。
 //
@@ -50,6 +51,128 @@ const decksToText = (decks?: AudioConfig["decks"]): DecksText => ({
 		commentators: fmtCsv(decks?.B?.commentators),
 		games: fmtCsv(decks?.B?.games),
 	},
+});
+
+// シーン連動フェーダーの入力。数値も文字列のまま持ち、確定時に解釈する
+// (数値のまま持つと "-" を打った時点で 0 に戻ってしまい、負の値を打てない)。
+type SceneFade = NonNullable<AudioConfig["sceneFade"]>;
+type FadeCurve = NonNullable<SceneFade["fadeInCurve"]>;
+type StripKey = keyof NonNullable<SceneFade["strips"]>;
+type FadeText = {
+	enabled: boolean;
+	standaloneFadeMs: string;
+	fallbackDurationMs: string;
+	fadeInCurve: FadeCurve;
+	fadeOutCurve: FadeCurve;
+	strips: Record<StripKey, {target: string; levelDb: string}>;
+};
+
+const stripRows: Array<{key: StripKey; label: string}> = [
+	{key: "music", label: "BGM"},
+	{key: "deckA", label: "A卓"},
+	{key: "deckB", label: "B卓"},
+	{key: "video", label: "動画の音声"},
+];
+
+const curveOptions: Array<{value: FadeCurve; label: string}> = [
+	{value: "linear", label: "一定の速さ"},
+	{value: "easeIn", label: "ゆっくり動き出す"},
+	{value: "easeOut", label: "ゆっくり止まる"},
+	{value: "easeInOut", label: "ゆっくり動き出して止まる"},
+];
+
+const STRIP_PATTERN = /^(ch|aux|bus|main|mtx|dca)\/[1-9][0-9]?$/;
+
+const fadeToText = (fade?: SceneFade): FadeText => {
+	const strip = (key: StripKey) => ({
+		target: fade?.strips?.[key]?.target ?? "",
+		levelDb: String(fade?.strips?.[key]?.levelDb ?? 0),
+	});
+	return {
+		enabled: fade?.enabled ?? false,
+		standaloneFadeMs: String(fade?.standaloneFadeMs ?? 2000),
+		fallbackDurationMs: String(fade?.fallbackDurationMs ?? 500),
+		fadeInCurve: fade?.fadeInCurve ?? "linear",
+		fadeOutCurve: fade?.fadeOutCurve ?? "linear",
+		strips: {
+			music: strip("music"),
+			deckA: strip("deckA"),
+			deckB: strip("deckB"),
+			video: strip("video"),
+		},
+	};
+};
+
+// 入力欄を指す名前。エラーのある欄を赤くするのに使う
+type FadeField =
+	| "standaloneFadeMs"
+	| "fallbackDurationMs"
+	| `${StripKey}.target`
+	| `${StripKey}.levelDb`;
+type FadeError = {field: FadeField; message: string};
+
+// 入力を解釈する。直せない入力があれば、どの欄が何で駄目かをすべて返す
+const parseFade = (
+	text: FadeText,
+): {value: SceneFade; errors: []} | {value: null; errors: FadeError[]} => {
+	const errors: FadeError[] = [];
+	const time = (
+		field: "standaloneFadeMs" | "fallbackDurationMs",
+		label: string,
+	) => {
+		const ms = Number(text[field]);
+		if (text[field].trim() === "" || !(ms >= 0)) {
+			errors.push({
+				field,
+				message: `${label}: 0 以上の数値で入力してください`,
+			});
+		}
+		return ms;
+	};
+	const standaloneFadeMs = time("standaloneFadeMs", "BGM・動画のフェード時間");
+	const fallbackDurationMs = time(
+		"fallbackDurationMs",
+		"トランジションの長さが不明なとき",
+	);
+	const strips = {} as NonNullable<SceneFade["strips"]>;
+	for (const {key, label} of stripRows) {
+		const target = text.strips[key].target.trim().toLowerCase();
+		const levelDb = Number(text.strips[key].levelDb);
+		if (target !== "" && !STRIP_PATTERN.test(target)) {
+			errors.push({
+				field: `${key}.target`,
+				message: `${label}: ストリップは ch/37 や bus/5 のように入力してください`,
+			});
+		}
+		if (
+			text.strips[key].levelDb.trim() === "" ||
+			!(levelDb >= -144 && levelDb <= 10)
+		) {
+			errors.push({
+				field: `${key}.levelDb`,
+				message: `${label}: 既定値は -144 〜 10 (dB) で入力してください`,
+			});
+		}
+		strips[key] = {target, levelDb};
+	}
+	if (errors.length > 0) return {value: null, errors};
+	return {
+		value: {
+			enabled: text.enabled,
+			standaloneFadeMs,
+			fallbackDurationMs,
+			fadeInCurve: text.fadeInCurve,
+			fadeOutCurve: text.fadeOutCurve,
+			strips,
+		},
+		errors: [],
+	};
+};
+
+// エラーのある入力欄の見た目。枠を赤くする (大きさは変えない)
+const inputStyle = (invalid: boolean): React.CSSProperties => ({
+	width: "100%",
+	...(invalid ? {outline: "2px solid #ef4444", outlineOffset: -1} : {}),
 });
 
 const ConnectionSettings = ({
@@ -282,11 +405,167 @@ const DeckTemplates = ({
 	);
 };
 
+// シーン切替に連動して動かすフェーダーの設定。
+const SceneFadeSettings = ({
+	text,
+	edit,
+	invalid,
+	onChange,
+}: {
+	text: FadeText;
+	edit: boolean;
+	// エラーのある入力欄
+	invalid: ReadonlySet<FadeField>;
+	onChange: (text: FadeText) => void;
+}) => {
+	const setStrip = (
+		key: StripKey,
+		patch: Partial<FadeText["strips"][StripKey]>,
+	) =>
+		onChange({
+			...text,
+			strips: {...text.strips, [key]: {...text.strips[key], ...patch}},
+		});
+
+	const curveSelect = (
+		label: string,
+		field: "fadeInCurve" | "fadeOutCurve",
+	) => (
+		<div>
+			<label style={labelStyle}>{label}</label>
+			<select
+				value={text[field]}
+				disabled={!edit}
+				style={{width: "100%"}}
+				onChange={(e) =>
+					onChange({...text, [field]: e.currentTarget.value as FadeCurve})
+				}
+			>
+				{curveOptions.map((c) => (
+					<option key={c.value} value={c.value}>
+						{c.label}
+					</option>
+				))}
+			</select>
+		</div>
+	);
+
+	return (
+		<details
+			style={{
+				marginBottom: 12,
+				paddingBottom: 12,
+				borderBottom: "1px solid #2a2e36",
+			}}
+			open
+		>
+			<summary style={{cursor: "pointer", fontSize: 13, opacity: 0.7}}>
+				シーン連動フェーダー
+			</summary>
+			<label
+				style={{
+					display: "flex",
+					alignItems: "center",
+					gap: 6,
+					fontSize: 13,
+					marginTop: 8,
+				}}
+			>
+				<input
+					type='checkbox'
+					checked={text.enabled}
+					disabled={!edit}
+					onChange={(e) =>
+						onChange({...text, enabled: e.currentTarget.checked})
+					}
+				/>
+				シーン切替に合わせてフェーダーを動かす
+			</label>
+			<div
+				style={{
+					display: "grid",
+					gridTemplateColumns: "90px 1fr 90px",
+					gap: 6,
+					marginTop: 6,
+					alignItems: "center",
+				}}
+			>
+				<div />
+				<div style={{fontSize: 11, opacity: 0.6}}>ストリップ</div>
+				<div style={{fontSize: 11, opacity: 0.6}}>既定値 (dB)</div>
+				{stripRows.map((row) => (
+					<div key={row.key} style={{display: "contents"}}>
+						<div style={{fontSize: 11, opacity: 0.6}}>{row.label}</div>
+						<input
+							type='text'
+							value={text.strips[row.key].target}
+							disabled={!edit}
+							placeholder='ch/37'
+							aria-invalid={invalid.has(`${row.key}.target`)}
+							style={inputStyle(invalid.has(`${row.key}.target`))}
+							onChange={(e) =>
+								setStrip(row.key, {target: e.currentTarget.value})
+							}
+						/>
+						<input
+							type='text'
+							inputMode='decimal'
+							value={text.strips[row.key].levelDb}
+							disabled={!edit}
+							aria-invalid={invalid.has(`${row.key}.levelDb`)}
+							style={inputStyle(invalid.has(`${row.key}.levelDb`))}
+							onChange={(e) =>
+								setStrip(row.key, {levelDb: e.currentTarget.value})
+							}
+						/>
+					</div>
+				))}
+			</div>
+			<div
+				style={{
+					display: "grid",
+					gridTemplateColumns: "1fr 1fr",
+					gap: 8,
+					marginTop: 8,
+				}}
+			>
+				{curveSelect("上げるときの動き", "fadeInCurve")}
+				{curveSelect("下げるときの動き", "fadeOutCurve")}
+				{(
+					[
+						["standaloneFadeMs", "BGM・動画のフェード時間 (ms)"],
+						["fallbackDurationMs", "トランジションの長さが不明なとき (ms)"],
+					] as const
+				).map(([field, label]) => (
+					<div key={field}>
+						<label style={labelStyle}>{label}</label>
+						<input
+							type='text'
+							inputMode='numeric'
+							value={text[field]}
+							disabled={!edit}
+							aria-invalid={invalid.has(field)}
+							style={inputStyle(invalid.has(field))}
+							onChange={(e) =>
+								onChange({...text, [field]: e.currentTarget.value})
+							}
+						/>
+					</div>
+				))}
+			</div>
+		</details>
+	);
+};
+
 const App = () => {
 	const config = useReplicant("audio-config");
 	const [edit, setEdit] = useState(false);
 	const [draft, setDraft] = useState<AudioConfig>({});
 	const [decksText, setDecksText] = useState<DecksText>(decksToText());
+	const [fadeText, setFadeText] = useState<FadeText>(fadeToText());
+	// 確定に失敗したら、直るまで入力のエラーを出し続ける
+	const [showErrors, setShowErrors] = useState(false);
+	const fadeErrors = edit && showErrors ? parseFade(fadeText).errors : [];
 
 	// 非編集中は replicant の最新値をドラフトに同期する。
 	// 編集中は外部更新でドラフトを上書きしない。
@@ -294,6 +573,7 @@ const App = () => {
 		if (!edit) {
 			setDraft(config ?? {});
 			setDecksText(decksToText(config?.decks));
+			setFadeText(fadeToText(config?.sceneFade));
 		}
 	}, [config, edit]);
 
@@ -302,6 +582,11 @@ const App = () => {
 		setDecksText((t) => ({...t, [d]: {...t[d], [kind]: value}}));
 
 	const confirm = () => {
+		const {value: sceneFade} = parseFade(fadeText);
+		if (!sceneFade) {
+			setShowErrors(true);
+			return;
+		}
 		// 既知のキーだけで構築して書き込む。draft をそのまま展開すると、
 		// 旧スキーマ時代の残存キーが混ざった場合に additionalProperties:false の
 		// 検証で例外になり確定が中断してしまうため、ホワイトリストで組み立てる。
@@ -327,14 +612,18 @@ const App = () => {
 					games: parseCsv(decksText.B.games),
 				},
 			},
+			sceneFade,
 		};
 		configRep.value = cleaned;
+		setShowErrors(false);
 		setEdit(false);
 	};
 
 	const cancel = () => {
 		setDraft(config ?? {});
 		setDecksText(decksToText(config?.decks));
+		setFadeText(fadeToText(config?.sceneFade));
+		setShowErrors(false);
 		setEdit(false);
 	};
 
@@ -342,6 +631,9 @@ const App = () => {
 
 	return (
 		<div style={{padding: 12, fontFamily: "sans-serif"}}>
+			{/* <details> の中身は box-sizing を親から引き継げず、幅 100% の入力欄が
+			    枠の分だけはみ出す。中身の先頭で指定し直す */}
+			<style>{"details > * { box-sizing: border-box; }"}</style>
 			<div
 				style={{
 					display: "flex",
@@ -367,7 +659,21 @@ const App = () => {
 					</IconButton>
 				)}
 			</div>
+			{/* 入力のエラーは、どの欄のものでもここにまとめて出す。該当の欄は赤枠にする */}
+			{fadeErrors.length > 0 && (
+				<div style={{color: "#ef4444", fontSize: 12, marginBottom: 8}}>
+					{fadeErrors.map((e) => (
+						<div key={e.field}>{e.message}</div>
+					))}
+				</div>
+			)}
 			<ConnectionSettings value={value} edit={edit} onPatch={patch} />
+			<SceneFadeSettings
+				text={edit ? fadeText : fadeToText(config?.sceneFade)}
+				edit={edit}
+				invalid={new Set(fadeErrors.map((e) => e.field))}
+				onChange={setFadeText}
+			/>
 			<DeckTemplates
 				readDecks={config?.decks}
 				decksText={decksText}

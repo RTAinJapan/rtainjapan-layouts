@@ -2,6 +2,8 @@
 
 BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィクスの nameplate を光らせる機能のまとめ。
 
+シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md) を参照。
+
 ## 何をしているか
 
 | 表示                                                                          | 判定方法                                                                                    |
@@ -14,30 +16,50 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 | ファイル                                             | 役割                                                                                                        |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `src/extension/wing.ts`                              | WING との通信と判定。`audio-active` / `audio-status` を更新                                                 |
+| `src/extension/wing-names.ts`                        | WING の各チャンネルの名前を読み、`audio-channel-names` を更新                                               |
 | `src/extension/schedule.ts` (`seekToNextRun`)        | 「次へ」で `audio-assignment` の next → current 繰り上げ                                                    |
 | `src/browser/dashboard/views/wing-audio.tsx`         | ダッシュボード「WING 連携」パネル。接続先・閾値・卓 (A/B) プリセットの設定。鉛筆で編集開始 → チェックで確定 |
-| `src/browser/dashboard/components/schedule/edit.tsx` | 「編集：現在/次のゲーム」モーダル内で、卓の選択と走者・解説・ゲーム音の ch 入力                             |
+| `src/browser/dashboard/components/schedule/edit.tsx` | 「編集：現在/次のゲーム」モーダル内で、卓の選択と、走者・解説・ゲーム音のチャンネルを名前の一覧から選ぶ     |
 | `src/browser/graphics/components/lib/hooks.ts`       | `useAudioActive(kind, index)` / `useGameOnAir(index)`                                                       |
 | `src/browser/graphics/components/nameplate/`         | `glow` / `gameOnAir` を受けてアイコンを光らせる                                                             |
 | `schemas/audio-*.json`                               | replicant のスキーマ (型は `npm run schema-types` で生成)                                                   |
 
 ## Replicant
 
-| 名前               | 永続           | 内容                                                                                                                                                                                                           |
-| ------------------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `audio-config`     | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、卓プリセット `decks.A/B` |
-| `audio-assignment` | ○              | `current` / `next` それぞれ `{deck, runners[], commentators[], games[]}`。値は WING の ch 番号 (1..40)、-1 = 未割当。index は run の runner / commentator の index に対応                                      |
-| `audio-active`     | 起動時リセット | `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                   |
-| `audio-status`     | 起動時リセット | `{state, address, lastReceivedAt}`。state は `unconfigured` (IP 未設定) / `connecting` (メーター未着) / `receiving` (受信中)                                                                                   |
+| 名前                  | 永続           | 内容                                                                                                                                                                                                           |
+| --------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio-config`        | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、卓プリセット `decks.A/B` |
+| `audio-assignment`    | ○              | `current` / `next` それぞれ `{deck, runners[], commentators[], games[]}`。値は WING の ch 番号 (1..40)、-1 = 未割当。index は run の runner / commentator の index に対応                                      |
+| `audio-active`        | 起動時リセット | `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                   |
+| `audio-status`        | 起動時リセット | `{state, address, lastReceivedAt}`。state は `unconfigured` (IP 未設定) / `connecting` (メーター未着) / `receiving` (受信中)                                                                                   |
+| `audio-channel-names` | ○              | チャンネル番号 (`"1"`〜`"40"`) → 卓に表示されている名前。名前のないチャンネルは含めない。WING から 10 秒ごとに読み直す。応答がない間は最後に読めた内容を残す                                                   |
 
 卓プリセットの既定値: A 卓 走者 1-4 / 解説 5-6 / ゲーム 25-28、B 卓 走者 13-16 / 解説 17-18 / ゲーム 29-32。
 
 ## 運用の流れ
 
 1. イベント前: ダッシュボード「WING 連携」で WING の IP と卓プリセットを設定 (以後は触らない)
-2. 各 run のセットアップ時: 「編集：次のゲーム」で卓 (A/B) を選ぶとプリセットの ch が流し込まれる。必要なら人ごとに ch を直す
+2. 各 run のセットアップ時: 「編集：次のゲーム」で卓 (A/B) を選ぶとプリセットの ch が流し込まれる。席順どおりでないときは、人ごとにマイク・ゲーム音を選び直す
 3. 「次へ」で run が進むと `audio-assignment.next` が `current` に繰り上がり、`wing.ts` が監視 ch を張り替える
    - 「前へ」や任意ジャンプでは繰り上がらない (割り当ては手で直す)
+
+### チャンネルを名前で選ぶ
+
+「編集：現在/次のゲーム」の各人の行にある「マイク」「ゲーム音」は、番号ではなく、卓に表示されている名前の一覧から選ぶ (例: `HS A3 (ch 3)`)。変更は選んだ時点で反映される (「更新」は不要)。
+
+- 名前は `wing-names.ts` が WING から読む (`/ch/N/$name`、なければ `/ch/N/name`)。まだ読めていないチャンネルや名前のないチャンネルは `ch 7` のように番号で出る
+- 一覧は、名前の先頭で種類ごとにまとめる。見分けられない名前は「その他」に入り、マイクとゲーム音のどちらからも選べる
+
+| 一覧     | まとまり           | 名前の先頭                     |
+| -------- | ------------------ | ------------------------------ |
+| マイク   | ヘッドセット       | `HS`                           |
+| マイク   | 手持ちマイク       | `MIC`                          |
+| マイク   | リモートのマイク   | `REMOTE MIC`                   |
+| ゲーム音 | ゲーム音           | `GAME`                         |
+| ゲーム音 | リモートのゲーム音 | `REMOTE` (`REMOTE MIC` を除く) |
+
+- ほかの人が使っているチャンネルには「・走者3 ○○ と入れ替え」と出る。選ぶと、その人には自分が使っていたチャンネルが渡る。席を入れ替えたときに、同じマイクが 2 人に付いたままにならないようにするため。マイクは走者と解説をまたいで、ゲーム音は走者の中で入れ替える
+- 卓の名前の付け方を変えたときは、`edit.tsx` の `CHANNEL_GROUPS` を合わせる
 
 ## 通信の実装 (`wing.ts`)
 
@@ -73,8 +95,10 @@ npx tsx src/extension/debug/fake-wing.ts
   - `/ch/N/$fdr`・`/ch/N/fdr`・`/ch/N/main/M/lvl` は `,sff` (例: `"-0.5" 0.736328 -0.546875`)。正規化値は実機の例に合わせた区分線形のフェーダーカーブ
   - `/ch/N/$mute`・`/ch/N/mute`・`/ch/N/main/M/on` は `,sfi` (例: `"ON" 1.0 1`)
   - 数値を 1 つ付けて送ると値を変える (例: `/ch/25/mute i 1`、`/ch/25/fdr f -10`)。実機では `$` 付きは読み取り専用だが、疑似サーバーではどちらでも変えられる
+  - `aux` (1〜8)・`bus` (1〜16)・`main` (1〜4)・`mtx` (1〜8)・`dca` (1〜16) のフェーダーとミュートも同じように読み書きできる (例: `/bus/3/fdr`)。メーターは持たない
   - `/?` には卓の情報 (`WING,127.0.0.1,FAKE-WING,…`) を返す
   - 疑似サーバー独自の `/fake/ch/N/level f <dB>` でマイクのレベルを変えられる
+- `/ch/N/name`・`/ch/N/$name` は名前を文字列 1 個で返す。文字列を 1 つ付けて送ると名前を変える
 - チャンネルは 1〜40、Main は 1〜4。初期状態は全 ch 無音 (-128 dB)・ミュート解除・フェーダー最下 (-oo)・Main 送り ON / 0 dB
 
 ### オプション
@@ -98,18 +122,21 @@ npx tsx src/extension/debug/fake-wing.ts
 
 起動中に標準入力から打つ (`--exec` と `--scenario` も同じ書式)。`<ch>` は `1`、`1,3`、`1-4`、`all` のように書ける。
 
-| コマンド                        | 内容                                                             |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `level <ch> <dB>`               | マイクのレベル (dBFS)。`silent` で無音                           |
-| `mute <ch> <on\|off>`           | ミュート                                                         |
-| `fdr <ch> <dB>`                 | フェーダー。`-oo` で最下                                         |
-| `main <ch> <1-4> on <on\|off>`  | Main への送り ON/OFF                                             |
-| `main <ch> <1-4> lvl <dB>`      | Main への送りレベル                                              |
-| `talk <ch> <onMs> <offMs> [dB]` | 喋る (既定 -20 dB) / 黙る を繰り返す。`level` か `stop` で止まる |
-| `stop <ch>`                     | `talk` を止めて無音にする                                        |
-| `status [ch]`                   | 状態を表示 (省略時は初期状態から変わった ch)                     |
-| `clients`                       | 接続中のクライアントと、メーター要求の内容を表示                 |
-| `help` / `quit`                 | ヘルプ / 終了 (Ctrl-C でも終了し、ソケットを閉じる)              |
+| コマンド                        | 内容                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| `name <ch> <名前>`              | チャンネルの名前。`<ch>` が複数なら末尾の数字を 1 ずつ増やす (`name 1-4 HS A1`)。`-` で消す |
+| `names rij`                     | RTA in Japan の卓に近い名前をまとめて付ける (卓プリセットの既定値に合わせた並び)            |
+| `level <ch> <dB>`               | マイクのレベル (dBFS)。`silent` で無音                                                      |
+| `mute <ch> <on\|off>`           | ミュート                                                                                    |
+| `fdr <ch> <dB>`                 | フェーダー。`-oo` で最下                                                                    |
+| `fdr <strip> <dB>`              | ch 以外のフェーダー。`<strip>` は `bus/3` `dca/1` のように書く                              |
+| `main <ch> <1-4> on <on\|off>`  | Main への送り ON/OFF                                                                        |
+| `main <ch> <1-4> lvl <dB>`      | Main への送りレベル                                                                         |
+| `talk <ch> <onMs> <offMs> [dB]` | 喋る (既定 -20 dB) / 黙る を繰り返す。`level` か `stop` で止まる                            |
+| `stop <ch>`                     | `talk` を止めて無音にする                                                                   |
+| `status [ch]`                   | 状態を表示 (省略時は初期状態から変わった ch)                                                |
+| `clients`                       | 接続中のクライアントと、メーター要求の内容を表示                                            |
+| `help` / `quit`                 | ヘルプ / 終了 (Ctrl-C でも終了し、ソケットを閉じる)                                         |
 
 標準入力が閉じても (パイプやバックグラウンド実行) 疑似サーバーは動き続ける。端末で Ctrl-D を押したときだけ終了する。
 

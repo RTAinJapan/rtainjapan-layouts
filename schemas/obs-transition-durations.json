@@ -1,0 +1,8 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"description": "OBS のトランジション名 → 始まってから映像が終わるまでの実測時間 (ms)。スティンガーの長さは OBS から取得できないので、実行のたびに測って覚えておく",
+	"additionalProperties": {"type": "number"},
+	"default": {}
+}

@@ -8,6 +8,8 @@ import {setupTweetQueue} from "./tweet-queue";
 import {tracker} from "./tracker";
 import {music} from "./music";
 import {wing} from "./wing";
+import {sceneSwitch} from "./scene-switch";
+import {wingNames} from "./wing-names";
 
 export default (nodecg: NodeCG) => {
 	checklist(nodecg);
@@ -15,10 +17,12 @@ export default (nodecg: NodeCG) => {
 	music(nodecg);
 	timekeeping(nodecg);
 	twitch(nodecg);
-	setupObs(nodecg);
+	const obs = setupObs(nodecg);
 	setupTweetQueue(nodecg);
 	tracker(nodecg);
 	wing(nodecg);
+	wingNames(nodecg);
+	sceneSwitch(nodecg, obs);
 
 	const cameraStateRep = nodecg.Replicant("camera-state");
 	if (cameraStateRep.value !== "hidden") {

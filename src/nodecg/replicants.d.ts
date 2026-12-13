@@ -29,10 +29,13 @@ import {PlayingMusic} from "./generated/playing-music";
 import {CurrentEvent} from "./generated/current-event";
 import {AudioActive} from "./generated/audio-active";
 import {AudioAssignment} from "./generated/audio-assignment";
+import {AudioChannelNames} from "./generated/audio-channel-names";
 import {AudioConfig} from "./generated/audio-config";
 import {AudioStatus} from "./generated/audio-status";
 import {Ending} from "./generated/ending";
 import {SetupCounter} from "./generated/setup-counter";
+import {SceneSwitch} from "./generated/scene-switch";
+import {ObsTransitionDurations} from "./generated/obs-transition-durations";
 
 type Run = NonNullable<CurrentRun>;
 type Runner = Run["runners"][number];
@@ -90,10 +93,13 @@ type ReplicantMap = {
 	"current-event": CurrentEvent;
 	"audio-active": AudioActive;
 	"audio-assignment": AudioAssignment;
+	"audio-channel-names": AudioChannelNames;
 	"audio-config": AudioConfig;
 	"audio-status": AudioStatus;
 	ending: Ending;
 	"setup-counter": SetupCounter;
+	"scene-switch": SceneSwitch;
+	"obs-transition-durations": ObsTransitionDurations;
 	"assets:setup-background-video": Assets[];
 };
 
