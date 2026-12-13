@@ -3,12 +3,17 @@
 
 	"type": "object",
 	"additionalProperties": false,
-	"description": "current/next run ごとの WING channel-strip 割り当て。deck はテンプレート選択用。runners/commentators はマイク ch、games はゲーム音 ch。値は channel-strip 番号 (1..40)、-1 = 未割当。",
+	"description": "current/next run ごとの WING ストリップ割り当て。deck はテンプレート選択用。runners/commentators はマイク、games はゲーム音。値は `ch/25` `aux/1` のようなストリップ、null = 未割当。",
 	"properties": {
 		"current": {"$ref": "#/definitions/deckAssignment"},
 		"next": {"$ref": "#/definitions/deckAssignment"}
 	},
 	"definitions": {
+		"stripOrNull": {
+			"type": ["string", "null"],
+			"pattern": "^(ch|aux)/[1-9][0-9]?$",
+			"description": "WING のストリップ。`ch/25` (チャンネル 1..40) か `aux/1` (aux 1..8)"
+		},
 		"deckAssignment": {
 			"type": "object",
 			"additionalProperties": false,
@@ -19,18 +24,18 @@
 				},
 				"runners": {
 					"type": "array",
-					"items": {"type": "number"},
-					"description": "runner index → WING channel-strip 番号 (-1 = 未割当)"
+					"items": {"$ref": "#/definitions/stripOrNull"},
+					"description": "runner index → マイクのストリップ (null = 未割当)"
 				},
 				"commentators": {
 					"type": "array",
-					"items": {"type": "number"},
-					"description": "commentator index → WING channel-strip 番号 (-1 = 未割当)"
+					"items": {"$ref": "#/definitions/stripOrNull"},
+					"description": "commentator index → マイクのストリップ (null = 未割当)"
 				},
 				"games": {
 					"type": "array",
-					"items": {"type": "number"},
-					"description": "runner index → ゲーム音 WING channel-strip 番号 (-1 = 未割当)"
+					"items": {"$ref": "#/definitions/stripOrNull"},
+					"description": "runner index → ゲーム音のストリップ (null = 未割当)"
 				}
 			},
 			"required": ["deck", "runners", "commentators", "games"]

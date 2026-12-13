@@ -16,6 +16,11 @@ import VideocamOffIcon from "@mui/icons-material/VideocamOff";
 import IconUp from "@mui/icons-material/KeyboardArrowUp";
 import IconDown from "@mui/icons-material/KeyboardArrowDown";
 import {cloneDeep} from "lodash";
+import {
+	STRIP_COUNTS,
+	STRIP_TYPES,
+	parseStrip,
+} from "../../../../extension/lib/strip";
 
 const Container = styled("div")({
 	position: "absolute",
@@ -108,11 +113,13 @@ const theme = createTheme({
 
 const assignmentRep = nodecg.Replicant("audio-assignment");
 
+// 値は `ch/25` `aux/1` のようなストリップ。null は未割当
+type Strip = string | null;
 type AudioSlot = {
 	deck: "A" | "B" | null;
-	runners: number[];
-	commentators: number[];
-	games: number[];
+	runners: Strip[];
+	commentators: Strip[];
+	games: Strip[];
 };
 const emptySlot = (): AudioSlot => ({
 	deck: null,
@@ -123,14 +130,19 @@ const emptySlot = (): AudioSlot => ({
 
 // ---- チャンネルを名前で選ぶための一覧 ----
 //
-// 走者や解説のマイク・ゲーム音は、WING のチャンネル番号で割り当てる。番号だけでは
-// 分かりにくいので、卓に表示されている名前 (audio-channel-names。extension が WING から
-// 読み取る) を使い、種類ごとにまとめた一覧から選べるようにする。
+// 走者や解説のマイク・ゲーム音は、WING のストリップ (チャンネル ch 1..40 と aux 1..8。
+// リモートのゲーム音は aux にまとめてある) で割り当てる。番号だけでは分かりにくいので、
+// 卓に表示されている名前 (audio-channel-names。extension が WING から読み取る) を使い、
+// 種類ごとにまとめた一覧から選べるようにする。
 //
 // 種類は名前の先頭で見分ける (HS A1 / MIC A5 / REMOTE MIC A1 / GAME A1 / REMOTE A1 の
-// ような名前を想定)。見分けられない名前や、名前のないチャンネルは「その他」に入り、
+// ような名前を想定)。見分けられない名前や、名前のないストリップは「その他」に入り、
 // マイクとゲーム音のどちらの一覧からも選べる。
-const WING_CHANNEL_COUNT = 40;
+
+// 一覧に出すストリップ。ch 1..40、aux 1..8 の順
+const ASSIGNABLE_STRIPS = STRIP_TYPES.flatMap((type) =>
+	Array.from({length: STRIP_COUNTS[type]}, (_, i) => `${type}/${i + 1}`),
+);
 
 type ChannelKind = "mic" | "game";
 const CHANNEL_GROUPS: Array<{kind: ChannelKind; label: string; test: RegExp}> =
@@ -156,32 +168,36 @@ const OTHER_GROUP = "その他";
 const groupOfChannel = (name: string) =>
 	CHANNEL_GROUPS.find((g) => g.test.test(name)) ?? null;
 
-const channelLabel = (ch: number, name: string | undefined) =>
-	name ? `${name} (ch ${ch})` : `ch ${ch}`;
+// `HS A3 (ch 3)` のような表示。名前がなければ `ch 37`
+const stripLabel = (strip: string, name: string | undefined) => {
+	const ref = parseStrip(strip);
+	const where = ref ? `${ref.type} ${ref.index}` : strip;
+	return name ? `${name} (${where})` : where;
+};
 
-// マイクまたはゲーム音のチャンネルを、名前の一覧から選ぶ。
-// usedBy は、そのチャンネルをいま使っているほかの人 (選ぶと入れ替わる)
+// マイクまたはゲーム音のストリップを、名前の一覧から選ぶ。
+// usedBy は、そのストリップをいま使っているほかの人 (選ぶと入れ替わる)
 const AudioChannelSelect: FC<{
 	label: string;
 	kind: ChannelKind;
-	value: number;
+	value: Strip;
 	names: Record<string, string>;
-	usedBy: Map<number, string>;
-	onValue: (ch: number) => void;
+	usedBy: Map<string, string>;
+	onValue: (strip: Strip) => void;
 }> = ({label, kind, value, names, usedBy, onValue}) => {
-	const groups = new Map<string, number[]>();
-	for (let ch = 1; ch <= WING_CHANNEL_COUNT; ch++) {
-		const group = groupOfChannel(names[String(ch)] ?? "");
-		// もう一方の種類だと分かっているチャンネルは出さない
+	const groups = new Map<string, string[]>();
+	for (const strip of ASSIGNABLE_STRIPS) {
+		const group = groupOfChannel(names[strip] ?? "");
+		// もう一方の種類だと分かっているストリップは出さない
 		if (group && group.kind !== kind) continue;
 		const key = group?.label ?? OTHER_GROUP;
-		groups.set(key, [...(groups.get(key) ?? []), ch]);
+		groups.set(key, [...(groups.get(key) ?? []), strip]);
 	}
-	const option = (ch: number) => {
-		const user = usedBy.get(ch);
+	const option = (strip: string) => {
+		const user = usedBy.get(strip);
 		return (
-			<option key={ch} value={ch}>
-				{channelLabel(ch, names[String(ch)])}
+			<option key={strip} value={strip}>
+				{stripLabel(strip, names[strip])}
 				{user ? ` ・${user} と入れ替え` : ""}
 			</option>
 		);
@@ -194,13 +210,13 @@ const AudioChannelSelect: FC<{
 			label={label}
 			size='small'
 			fullWidth
-			value={value}
+			value={value ?? ""}
 			slotProps={{select: {native: true}, inputLabel: {shrink: true}}}
-			onChange={(e) => onValue(Number(e.target.value))}
+			onChange={(e) => onValue(e.target.value || null)}
 		>
-			<option value={-1}>未割当</option>
-			{/* 一覧にない番号が入っていたら、そのまま選べるようにする */}
-			{value !== -1 && !listed.includes(value) && option(value)}
+			<option value=''>未割当</option>
+			{/* 一覧にないストリップが入っていたら、そのまま選べるようにする */}
+			{value !== null && !listed.includes(value) && option(value)}
 			{[...GROUP_ORDER[kind], OTHER_GROUP].map((group) => {
 				const chs = groups.get(group);
 				return chs ? (
@@ -328,20 +344,20 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 		const tmpl = audioDecks?.[d] ?? {runners: [], commentators: [], games: []};
 		writeAudioSlot({
 			deck: d,
-			runners: run.runners.map((_, i) => tmpl.runners?.[i] ?? -1),
-			games: run.runners.map((_, i) => tmpl.games?.[i] ?? -1),
+			runners: run.runners.map((_, i) => tmpl.runners?.[i] ?? null),
+			games: run.runners.map((_, i) => tmpl.games?.[i] ?? null),
 			commentators: run.commentators.map(
-				(_, i) => tmpl.commentators?.[i] ?? -1,
+				(_, i) => tmpl.commentators?.[i] ?? null,
 			),
 		});
 	};
 
 	const channelNames = useReplicant("audio-channel-names") ?? {};
 
-	// いまの割り当て。長さは走者・解説の人数に合わせ、足りない分は未割当 (-1) で埋める
+	// いまの割り当て。長さは走者・解説の人数に合わせ、足りない分は未割当 (null) で埋める
 	const audioChannels = () => {
-		const fill = (arr: number[] | undefined, length: number) =>
-			Array.from({length}, (_, i) => arr?.[i] ?? -1);
+		const fill = (arr: Strip[] | undefined, length: number) =>
+			Array.from({length}, (_, i) => arr?.[i] ?? null);
 		return {
 			runners: fill(audioSlot?.runners, run.runners.length),
 			commentators: fill(audioSlot?.commentators, run.commentators.length),
@@ -355,17 +371,17 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 		return `${kind === "runners" ? "走者" : "解説"}${idx + 1}${name ? ` ${name}` : ""}`;
 	};
 
-	// チャンネルを割り当てる。選んだチャンネルをほかの人が使っていたら、その人には
-	// 自分が使っていたチャンネルを渡す (入れ替える)。席を入れ替えたときに、
+	// ストリップを割り当てる。選んだストリップをほかの人が使っていたら、その人には
+	// 自分が使っていたストリップを渡す (入れ替える)。席を入れ替えたときに、
 	// 同じマイクが 2 人に付いたままにならないようにするため
 	const setAudioCh = (
 		kind: "runners" | "commentators" | "games",
 		idx: number,
-		value: number,
+		value: Strip,
 	) => {
 		const next = audioChannels();
-		const previous = next[kind][idx] ?? -1;
-		if (value !== -1) {
+		const previous = next[kind][idx] ?? null;
+		if (value !== null) {
 			// マイクは走者と解説をまたいで、ゲーム音は走者の中で探す
 			const pools =
 				kind === "games"
@@ -383,17 +399,17 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 		writeAudioSlot(next);
 	};
 
-	// そのチャンネルをいま使っている、自分以外の人
+	// そのストリップをいま使っている、自分以外の人
 	const usedBy = (kind: "runners" | "commentators" | "games", idx: number) => {
 		const current = audioChannels();
-		const users = new Map<number, string>();
+		const users = new Map<string, string>();
 		const pools =
 			kind === "games"
 				? (["games"] as const)
 				: (["runners", "commentators"] as const);
 		for (const pool of pools) {
 			current[pool].forEach((ch, i) => {
-				if (ch === -1 || (pool === kind && i === idx)) return;
+				if (ch === null || (pool === kind && i === idx)) return;
 				users.set(ch, personLabel(pool === "games" ? "runners" : pool, i));
 			});
 		}
@@ -407,10 +423,10 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 		<AudioChannelSelect
 			label={kind === "games" ? "ゲーム音" : "マイク"}
 			kind={kind === "games" ? "game" : "mic"}
-			value={audioChannels()[kind][idx] ?? -1}
+			value={audioChannels()[kind][idx] ?? null}
 			names={channelNames}
 			usedBy={usedBy(kind, idx)}
-			onValue={(ch) => setAudioCh(kind, idx, ch)}
+			onValue={(strip) => setAudioCh(kind, idx, strip)}
 		/>
 	);
 

@@ -2,6 +2,14 @@ import net from "net";
 import dgram from "dgram";
 import {NodeCG} from "./nodecg";
 import {oscActual, oscRead, parseOsc, type OscMessage} from "./lib/osc";
+import {
+	METER_TYPE,
+	STRIP_TYPES,
+	compareStrips,
+	parseStrip,
+	stripId,
+	type StripRef,
+} from "./lib/strip";
 
 /**
  * BEHRINGER WING と通信して audio activity を判定し `audio-active` replicant を
@@ -11,21 +19,24 @@ import {oscActual, oscRead, parseOsc, type OscMessage} from "./lib/osc";
  * 取得経路は 2 系統:
  *   1. マイク音量 (runners / commentators)
  *      TCP 2222 のネイティブ プロトコル channel 3 (Meter Data Requests) で
- *      対象 ch を subscribe し、UDP (meterRecvPort) に約 20Hz で届く
+ *      対象ストリップを subscribe し、UDP (meterRecvPort) に約 20Hz で届く
  *      バイナリ メーターパケットの input L/R を見る。閾値 + ヒステリシス + hold。
  *   2. ゲーム音 on-air (games)
- *      OSC 2223 で `/ch/<n>/$mute`, `/ch/<n>/$fdr` を 500ms 毎にポーリングし、
- *      ミュート解除 かつ チャンネルフェーダーが上がっているかで判定。
+ *      OSC 2223 で `/<ストリップ>/$mute`, `/<ストリップ>/$fdr` を 500ms 毎にポーリングし、
+ *      ミュート解除 かつ フェーダーが上がっているかで判定。
  *      OSC のイベント購読 (`/*S`) は使わない。WING の購読は卓全体で 1 クライアント
  *      だけで、最後に要求したものが奪うため、同じ卓に繋ぐ他のツールと取り合いになる。
  *      ポーリングで 0.5 秒以内に反映されるので購読は不要。
- *      (`/ch/<n>/main/<m>/{on,lvl}` も読み oscState に保持するが、実機では
+ *      (`/<ストリップ>/main/<m>/{on,lvl}` も読み oscState に保持するが、実機では
  *       アクティブ状態と無関係に一定だったため判定には未使用。将来「フェーダーは
  *       上げるが配信には乗せない」運用を厳密に区別したくなった時の余地として残す)
  *
  * 設定はすべて replicant で持つ (bundleConfig には依存しない):
  *   - audio-config     : 接続先 / ポート / 閾値 / 配信 Main bus
- *   - audio-assignment : current/next run の ch 割り当て (判定は current のみ)
+ *   - audio-assignment : current/next run のストリップ割り当て (判定は current のみ)
+ *
+ * 割り当てるストリップは `ch/25` (チャンネル) か `aux/1` (リモートのゲーム音などを
+ * まとめた aux)。どちらもメーターと `$mute` / `$fdr` を同じ形で読める (実機で確認)。
  *   - audio-active     : runners/commentators/games の ON/OFF (nameplate が購読)
  *   - audio-status     : 接続状態
  *
@@ -37,11 +48,12 @@ import {oscActual, oscRead, parseOsc, type OscMessage} from "./lib/osc";
  * ── WING データ読み取り仕様 (WING Remote Protocols V3.1.0-3 より) ──
  *
  * ◆ ネイティブ バイナリ メータープロトコル (TCP 2222 / channel 3)
- *   - メーター要求コレクション: `0xdc <type> <index...> 0xde`
+ *   - メーター要求コレクション: `0xdc <type> <index...> [<type> <index...>] 0xde`
  *       type 0xa0 = channel(1..40), 0xa1 aux, 0xa2 bus, 0xa3 main, 0xa4 matrix ...
- *   - チャンネルインデックスは 0 始まり。バイト値 n = チャンネルストリップ n+1。
- *       例) `0xa0 0x00 0x01 0x08` → strip 1, 2, 9 を要求。
- *       => strip 番号で扱う本実装は送信時に 1 を引く (buildSubscribe 参照)。
+ *       1 つのコレクションに種類を続けて書ける (実機で確認。値は書いた順に返る)。
+ *   - インデックスは 0 始まり。バイト値 n = ストリップ n+1。
+ *       例) `0xa0 0x00 0x01 0xa1 0x00` → ch 1, ch 2, aux 1 を要求。
+ *       => 1 始まりの番号で扱う本実装は送信時に 1 を引く (buildSubscribe 参照)。
  *   - 受信パケット: `<report id (4B)><meter data ...>`。
  *   - メーター値は 2 バイト符号付き big-endian。レベル値は 1/256 dB
  *       (本実装は readInt16BE(...) / 256 で dBFS 換算)。
@@ -57,7 +69,7 @@ import {oscActual, oscRead, parseOsc, type OscMessage} from "./lib/osc";
  *       例) `/ch/25/$fdr ["-0.5", 0.7363, -0.546875]`
  *       => 比較には実値 (= 最後の数値引数, oscActual()) を使う。
  *          レベルは実 dB、on / mute は 0|1。
- *   - チャンネルは 1 始まり (`/ch/25/...`)。バイナリ メーターの 0 始まりとは別系統。
+ *   - ストリップは 1 始まり (`/ch/25/...` `/aux/1/...`)。バイナリ メーターの 0 始まりとは別系統。
  */
 
 // ---- ネイティブ プロトコル (channel 3 = meters) ヘルパ ----------
@@ -81,18 +93,19 @@ const buildDeclarePort = (port: number): Buffer =>
 		Buffer.from([0xd3, (port >> 8) & 0xff, port & 0xff]),
 	]);
 
-// メーター コレクション要求: df d3 d4 <reqid 4B> dc a0 <ch...> de
-// 重要: 仕様 (Table 4) のチャンネルインデックスは 0 始まり。
-// バイト値 n = チャンネルストリップ n+1。よって strip 番号から 1 を引いて送る。
-const buildSubscribe = (reqId: number, channels: number[]): Buffer => {
+// メーター コレクション要求: df d3 d4 <reqid 4B> dc a0 <ch...> a1 <aux...> de
+// 重要: 仕様 (Table 4) のインデックスは 0 始まり。
+// バイト値 n = ストリップ n+1。よって番号から 1 を引いて送る。
+// strips は種類ごとにまとまった順 (compareStrips) で渡す。値もこの順に返る
+const buildSubscribe = (reqId: number, strips: StripRef[]): Buffer => {
+	const parts: number[] = [];
+	for (const type of STRIP_TYPES) {
+		const indexes = strips.filter((s) => s.type === type).map((s) => s.index);
+		if (indexes.length > 0)
+			parts.push(METER_TYPE[type], ...indexes.map((i) => i - 1));
+	}
 	const collection =
-		channels.length > 0
-			? Buffer.concat([
-					Buffer.from([0xdc, 0xa0]),
-					Buffer.from(channels.map((c) => c - 1)),
-					Buffer.from([0xde]),
-				])
-			: Buffer.alloc(0);
+		parts.length > 0 ? Buffer.from([0xdc, ...parts, 0xde]) : Buffer.alloc(0);
 	return Buffer.concat([
 		META.channelSwitch3(),
 		Buffer.from([0xd4]),
@@ -109,24 +122,25 @@ const buildRenew = (reqId: number): Buffer =>
 		reqIdBytes(reqId),
 	]);
 
-// メーターパケット parse。channel(0xa0) は 1 ch あたり 8 値。
+// メーターパケット parse。channel / aux は 1 本あたり 8 値。
 //   uint32 report_id (BE) + int16[8 × N] (BE)、dBFS = value / 256
+// 戻り値のキーは `ch/1` のようなストリップ
 type ChannelMeter = {inputL: number; inputR: number};
 const parseMeterPacket = (
 	buf: Buffer,
 	expectedReqId: number,
-	channels: number[],
-): Record<number, ChannelMeter> | null => {
+	strips: StripRef[],
+): Record<string, ChannelMeter> | null => {
 	if (buf.length < 4) return null;
 	if (buf.readUInt32BE(0) !== expectedReqId) return null;
-	const result: Record<number, ChannelMeter> = {};
+	const result: Record<string, ChannelMeter> = {};
 	let offset = 4;
-	for (const ch of channels) {
+	for (const strip of strips) {
 		if (offset + 16 > buf.length) break;
 		const inputL = buf.readInt16BE(offset) / 256;
 		const inputR = buf.readInt16BE(offset + 2) / 256;
 		offset += 16; // 8 values × 2 byte
-		result[ch] = {inputL, inputR};
+		result[stripId(strip)] = {inputL, inputR};
 	}
 	return result;
 };
@@ -172,15 +186,15 @@ export const wing = (nodecg: NodeCG) => {
 	type MicKind = "runners" | "commentators";
 	const micKinds: MicKind[] = ["runners", "commentators"];
 
-	// ch 番号 → 最新メーター / OSC 状態
-	const meterState: Record<number, ChannelMeter> = {};
+	// ストリップ (`ch/1` など) → 最新メーター / OSC 状態
+	const meterState: Record<string, ChannelMeter> = {};
 	type GameState = {
 		mainOn: boolean;
 		mainLvl: number;
 		effMute: number;
 		effFdr: number;
 	};
-	const oscState: Record<number, Partial<GameState>> = {};
+	const oscState: Record<string, Partial<GameState>> = {};
 
 	// mic ヒステリシス / hold (kind ごとに runner/commentator index で保持)
 	const lastOver: Record<MicKind, number[]> = {runners: [], commentators: []};
@@ -189,29 +203,31 @@ export const wing = (nodecg: NodeCG) => {
 	const currentAssignment = () =>
 		assignmentRep.value?.current ?? {
 			deck: null,
-			runners: [] as number[],
-			commentators: [] as number[],
-			games: [] as number[],
+			runners: [] as Array<string | null>,
+			commentators: [] as Array<string | null>,
+			games: [] as Array<string | null>,
 		};
 
-	// 監視対象マイク ch (runners ∪ commentators の正の値) を昇順ユニークで返す。
-	// これが meter collection の subscribe 対象 & パース順になる。
-	const micChannels = (): number[] => {
-		const a = currentAssignment();
-		const set = new Set<number>();
-		for (const ch of [...a.runners, ...a.commentators]) {
-			if (ch > 0) set.add(ch);
+	// 割り当てのうち、解釈できるストリップだけを重複なしで、種類・番号の順に返す
+	const uniqueStrips = (ids: Array<string | null>): StripRef[] => {
+		const map = new Map<string, StripRef>();
+		for (const id of ids) {
+			const ref = parseStrip(id);
+			if (ref) map.set(stripId(ref), ref);
 		}
-		return [...set].sort((x, y) => x - y);
+		return [...map.values()].sort(compareStrips);
 	};
 
-	const gameChannels = (): number[] => {
-		const set = new Set<number>();
-		for (const ch of currentAssignment().games) if (ch > 0) set.add(ch);
-		return [...set];
+	// 監視対象のマイク (runners ∪ commentators)。
+	// これが meter collection の subscribe 対象 & パース順になる。
+	const micStrips = (): StripRef[] => {
+		const a = currentAssignment();
+		return uniqueStrips([...a.runners, ...a.commentators]);
 	};
 
-	let subscribedChannels: number[] = [];
+	const gameStrips = (): StripRef[] => uniqueStrips(currentAssignment().games);
+
+	let subscribedStrips: StripRef[] = [];
 
 	// ---- active 再計算 ----
 	const recomputeActive = () => {
@@ -230,8 +246,9 @@ export const wing = (nodecg: NodeCG) => {
 				micOn[kind] = Array(channels.length).fill(false);
 				lastOver[kind] = Array(channels.length).fill(0);
 			}
-			channels.forEach((ch, idx) => {
-				const m = ch > 0 ? meterState[ch] : undefined;
+			channels.forEach((id, idx) => {
+				const ref = parseStrip(id);
+				const m = ref ? meterState[stripId(ref)] : undefined;
 				const db = m ? Math.max(m.inputL, m.inputR) : -Infinity;
 				if (micOn[kind][idx]) {
 					if (db >= thresholdDb - hysteresisDb) {
@@ -248,10 +265,11 @@ export const wing = (nodecg: NodeCG) => {
 
 		// games: OSC 由来の on-air 判定 (即時反映、hold 不要)
 		// 実機では /ch/N/main/1/on・lvl がアクティブ状態と無関係に一定だったため、
-		// 「ミュート解除 かつ チャンネルフェーダーが上がっている」で on-air を判定する。
-		const games = a.games.map((ch) => {
-			if (ch <= 0) return false;
-			const s = oscState[ch];
+		// 「ミュート解除 かつ フェーダーが上がっている」で on-air を判定する。
+		const games = a.games.map((id) => {
+			const ref = parseStrip(id);
+			if (!ref) return false;
+			const s = oscState[stripId(ref)];
 			if (!s) return false;
 			return s.effMute === 0 && (s.effFdr ?? -Infinity) > mainSendThresholdDb;
 		});
@@ -316,20 +334,20 @@ export const wing = (nodecg: NodeCG) => {
 	// --- メーター subscribe (TCP) を現在の assignment に合わせて張り直す ---
 	const sendMeterSubscribe = () => {
 		if (!tcp || tcp.destroyed) return;
-		subscribedChannels = micChannels();
+		subscribedStrips = micStrips();
 		const {meterRecvPort} = cfgPorts();
 		try {
 			tcp.write(buildDeclarePort(meterRecvPort));
-			tcp.write(buildSubscribe(REQ_ID, subscribedChannels));
+			tcp.write(buildSubscribe(REQ_ID, subscribedStrips));
 			log.info(
-				`Subscribed to meters for channels [${subscribedChannels.join(", ")}]`,
+				`Subscribed to meters for [${subscribedStrips.map(stripId).join(", ")}]`,
 			);
 		} catch (err) {
 			log.debug(`meter subscribe write failed: ${(err as Error).message}`);
 		}
 	};
 
-	// --- OSC: game ch の main 送り / mute / fader を読む (500ms ポーリング) ---
+	// --- OSC: ゲーム音のストリップの main 送り / mute / fader を読む (500ms ポーリング) ---
 	const oscReadGameState = () => {
 		if (!oscUdp) return;
 		const {address, oscPort, streamingMainIndex} = cfgPorts();
@@ -339,41 +357,45 @@ export const wing = (nodecg: NodeCG) => {
 				if (err) log.debug(`OSC read failed (${addr}): ${err.message}`);
 			});
 		};
-		for (const ch of gameChannels()) {
-			send(`/ch/${ch}/main/${streamingMainIndex}/on`);
-			send(`/ch/${ch}/main/${streamingMainIndex}/lvl`);
-			send(`/ch/${ch}/$mute`);
-			send(`/ch/${ch}/$fdr`);
+		for (const strip of gameStrips()) {
+			const id = stripId(strip);
+			send(`/${id}/main/${streamingMainIndex}/on`);
+			send(`/${id}/main/${streamingMainIndex}/lvl`);
+			send(`/${id}/$mute`);
+			send(`/${id}/$fdr`);
 		}
 	};
 
 	// OSC 受信メッセージを oscState に反映
 	const handleOscMessage = (m: OscMessage) => {
 		const {streamingMainIndex} = cfgPorts();
-		// /ch/<n>/main/<m>/on | /lvl
+		// /<ストリップ>/main/<m>/on | /lvl
 		// NOTE: mainOn / mainLvl は oscState に保持するが現状 on-air 判定では未使用。
 		// 実機では配信 Main 送りがアクティブ状態と無関係に一定だったため
 		// (recomputeActive の games 判定参照)、将来の厳密化に備えて読み続けている。
-		const mainMatch = /^\/ch\/(\d+)\/main\/(\d+)\/(on|lvl)$/.exec(m.addr);
+		const mainMatch = /^\/((?:ch|aux)\/\d+)\/main\/(\d+)\/(on|lvl)$/.exec(
+			m.addr,
+		);
 		if (mainMatch) {
-			const ch = Number(mainMatch[1]);
+			const ref = parseStrip(mainMatch[1]);
 			const mainIdx = Number(mainMatch[2]);
-			if (mainIdx !== streamingMainIndex) return;
+			if (!ref || mainIdx !== streamingMainIndex) return;
 			const v = oscActual(m);
 			if (typeof v !== "number") return;
-			const s = (oscState[ch] ??= {});
+			const s = (oscState[stripId(ref)] ??= {});
 			if (mainMatch[3] === "on") s.mainOn = v >= 0.5;
 			else s.mainLvl = v;
 			recomputeActive();
 			return;
 		}
-		// /ch/<n>/$mute | /ch/<n>/$fdr
-		const effMatch = /^\/ch\/(\d+)\/\$(mute|fdr)$/.exec(m.addr);
+		// /<ストリップ>/$mute | /<ストリップ>/$fdr
+		const effMatch = /^\/((?:ch|aux)\/\d+)\/\$(mute|fdr)$/.exec(m.addr);
 		if (effMatch) {
-			const ch = Number(effMatch[1]);
+			const ref = parseStrip(effMatch[1]);
+			if (!ref) return;
 			const v = oscActual(m);
 			if (typeof v !== "number") return;
-			const s = (oscState[ch] ??= {});
+			const s = (oscState[stripId(ref)] ??= {});
 			if (effMatch[2] === "mute") s.effMute = v;
 			else s.effFdr = v;
 			recomputeActive();
@@ -399,7 +421,7 @@ export const wing = (nodecg: NodeCG) => {
 		meterUdp = mu;
 		mu.on("message", (msg) => {
 			if (!alive()) return;
-			const parsed = parseMeterPacket(msg, REQ_ID, subscribedChannels);
+			const parsed = parseMeterPacket(msg, REQ_ID, subscribedStrips);
 			if (!parsed) return;
 			lastMeterRecv = Date.now();
 			Object.assign(meterState, parsed);
@@ -453,7 +475,7 @@ export const wing = (nodecg: NodeCG) => {
 			scheduleReconnect();
 		});
 
-		// --- OSC poll: game ch の main/mute/fdr を 500ms 毎に読み直して
+		// --- OSC poll: ゲーム音の main/mute/fdr を 500ms 毎に読み直して
 		//     on-air を最新化する (イベント購読 /*S は使わない。ヘッダ参照) ---
 		oscPollTimer = setInterval(() => {
 			if (alive()) oscReadGameState();
@@ -489,7 +511,7 @@ export const wing = (nodecg: NodeCG) => {
 
 	// ---- assignment 変更で subscribe を張り替え ----
 	assignmentRep.on("change", () => {
-		// 監視 ch が変わったら meter subscribe と OSC read を更新
+		// 監視するストリップが変わったら meter subscribe と OSC read を更新
 		for (const k of micKinds) {
 			micOn[k] = Array(currentAssignment()[k].length).fill(false);
 			lastOver[k] = Array(currentAssignment()[k].length).fill(0);
