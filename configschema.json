@@ -32,6 +32,13 @@
 					"maximum": 20000,
 					"default": 300
 				},
+				"videoReturnTransitionName": {"type": "string", "default": "フェード"},
+				"videoReturnTransitionDurationMs": {
+					"type": "number",
+					"minimum": 50,
+					"maximum": 20000,
+					"default": 300
+				},
 				"cameraDeckASourceName": {
 					"type": "string",
 					"default": "INPUT - Game A"

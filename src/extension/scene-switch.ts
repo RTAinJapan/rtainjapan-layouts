@@ -38,6 +38,8 @@ import type {SceneSwitch} from "../nodecg/generated/scene-switch";
  * 設定されていれば、そのシーンへ切り替えるときはそちらが使われる (OBS の機能)。
  * クレジットと最後の告知は、切替の直前にこの上書きを設定して、いつもフェードで切り替わるようにする
  * (エンドロールの前後にスティンガーを入れないため)。
+ * 幕間動画からセットアップへ戻るときもフェードで戻す。セットアップへはゲームからも戻るので、
+ * こちらは戻る直前にセットアップのシーンへ上書きを付け、トランジションが終わったら外す。
  *
  * 2 の時間はトランジションに合わせる:
  *   - フェードなど時間を設定できるトランジション: その時間
@@ -149,6 +151,14 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			name: obsConfig?.lastTransitionName ?? "フェード",
 			durationMs: obsConfig?.lastTransitionDurationMs ?? 300,
 		},
+	};
+	// 幕間動画からセットアップへ戻るときだけ使うトランジション。ゲームからセットアップへ戻る
+	// ときはスティンガーのままにしたいので、セットアップのシーンに上書きを付けたままにはできない。
+	// 戻る直前に付けて、トランジションが終わったら外す。名前を空にすると上書きを使わない
+	const videoReturnTransition = {
+		label: "幕間動画から戻るとき",
+		name: obsConfig?.videoReturnTransitionName ?? "フェード",
+		durationMs: obsConfig?.videoReturnTransitionDurationMs ?? 300,
 	};
 	// カメラのシーンの中にある、それぞれの卓の映像ソース
 	const cameraSources = {
@@ -289,6 +299,50 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 	let musicBeforeVideo: number | null = null;
 	// このパネルから再生した動画が終わるのを待っているか。終わったら自動でセットアップへ戻す
 	let awaitingVideoEnd = false;
+	// 幕間動画から戻るためにセットアップのシーンへ付けた上書きと、それを付けた切替の番号。
+	// 付けていなければ null
+	let temporaryOverrideBy: number | null = null;
+
+	// 付けた上書きを外す。owner を渡したときは、その切替が付けたものだけを外す
+	// (あとから始まった切替が付け直したものを、先の切替が外してしまわないように)
+	const removeTemporaryOverride = async (owner?: number) => {
+		if (!obs || temporaryOverrideBy === null) return;
+		if (owner !== undefined && temporaryOverrideBy !== owner) return;
+		temporaryOverrideBy = null;
+		try {
+			await obs.clearSceneTransitionOverride(sceneNames.setup);
+		} catch (error: unknown) {
+			log.warn(
+				`Failed to clear the transition override of "${sceneNames.setup}":`,
+				error,
+			);
+		}
+	};
+
+	// セットアップへ切り替える前に、前回付けたまま残っている上書きを外す
+	// (外す前に NodeCG が止まった場合など)。幕間動画から戻るときの設定と同じものだけを外し、
+	// 人が OBS で付けた別の上書きには触らない
+	const removeLeftoverOverride = async () => {
+		if (!obs || !videoReturnTransition.name) return;
+		try {
+			const override = await obs.getSceneTransitionOverride(sceneNames.setup);
+			if (
+				override?.name !== videoReturnTransition.name ||
+				override.durationMs !== videoReturnTransition.durationMs
+			) {
+				return;
+			}
+			await obs.clearSceneTransitionOverride(sceneNames.setup);
+			log.info(
+				`Cleared a leftover transition override of "${sceneNames.setup}"`,
+			);
+		} catch (error: unknown) {
+			log.warn(
+				`Failed to check the transition override of "${sceneNames.setup}":`,
+				error,
+			);
+		}
+	};
 
 	const run = async (target: SceneKey) => {
 		// 途中の切替があれば止めて、今の位置から始め直す
@@ -343,6 +397,32 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		report("before");
 
 		const allRamps = [...plan.before, ...plan.transition, ...plan.after];
+
+		// 幕間動画からセットアップへ戻るときは、セットアップのシーンに一時的に上書きを付ける。
+		// それ以外の切替の前には、前の切替が付けたままの上書きを外しておく
+		const returningFromVideo = target === "setup" && leavingVideo && !sameScene;
+		if (returningFromVideo && videoReturnTransition.name) {
+			try {
+				await obs.setSceneTransitionOverride(
+					sceneNames.setup,
+					videoReturnTransition.name,
+					videoReturnTransition.durationMs,
+				);
+				temporaryOverrideBy = id;
+			} catch (error: unknown) {
+				// 戻れないと動画の最後の画面が出たままになるので、いつものトランジションで戻る
+				warnings.push(
+					`${videoReturnTransition.label}のトランジション「${videoReturnTransition.name}」を設定できなかったため、いつものトランジションで戻りました (${
+						error instanceof Error ? error.message : String(error)
+					})`,
+				);
+			}
+		} else {
+			await removeTemporaryOverride();
+			if (target === "setup") await removeLeftoverOverride();
+		}
+		if (!alive()) return;
+
 		// クレジットと最後の告知はフェードで切り替える。OBS のシーンにトランジションの
 		// 上書きを設定しておくと、そのシーンへの切替にだけ使われ、ほかの切替には影響しない
 		const fixed = fixedTransitions[target];
@@ -402,6 +482,7 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		if (!alive()) return;
 		if (beforeWarnings.length > 0) {
 			abort(`シーンを切り替えていません。${beforeWarnings.join(" / ")}`);
+			void removeTemporaryOverride(id);
 			return;
 		}
 
@@ -424,6 +505,7 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 					error instanceof Error ? error.message : String(error)
 				})`,
 			);
+			void removeTemporaryOverride(id);
 			// 画面は元のままなので、1 で動かしたフェーダー (下げた BGM など) を元に戻す
 			void fader.run(
 				plan.before.map((ramp) => ({
@@ -448,6 +530,8 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 			fader.run(plan.transition, durationMs, curves),
 			transitionVideoEnd,
 		]);
+		// トランジションが終わったので、幕間動画から戻るために付けた上書きはもう要らない
+		void removeTemporaryOverride(id);
 		if (!alive()) return;
 		warnings.push(...transitionWarnings);
 

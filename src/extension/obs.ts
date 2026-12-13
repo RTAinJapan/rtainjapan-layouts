@@ -50,6 +50,12 @@ export type ObsController = {
 		transitionName: string,
 		durationMs: number,
 	) => Promise<void>;
+	/** シーンに設定されているトランジションの上書き。なければ null */
+	getSceneTransitionOverride: (
+		sceneName: string,
+	) => Promise<{name: string; durationMs: number | null} | null>;
+	/** シーンのトランジションの上書きを外す */
+	clearSceneTransitionOverride: (sceneName: string) => Promise<void>;
 	/** プログラムのシーンを切り替える。OBS で選ばれているトランジションが使われる */
 	setProgramScene: (sceneName: string) => Promise<void>;
 	/** シーンの中のソースを表示 / 非表示にする */
@@ -263,6 +269,32 @@ export const setupObs = (nodecg: NodeCG): ObsController | null => {
 					transitionName,
 					transitionDuration: durationMs,
 				}),
+				"SetSceneSceneTransitionOverride",
+			);
+		},
+		getSceneTransitionOverride: async (sceneName) => {
+			// 上書きがなければ名前も時間も null が返る (型定義では string / number)
+			const override = (await withTimeout(
+				obs.call("GetSceneSceneTransitionOverride", {sceneName}),
+				"GetSceneSceneTransitionOverride",
+			)) as {transitionName: string | null; transitionDuration: number | null};
+			return override.transitionName
+				? {
+						name: override.transitionName,
+						durationMs: override.transitionDuration,
+					}
+				: null;
+		},
+		clearSceneTransitionOverride: async (sceneName) => {
+			// 名前と時間に null を送ると上書きが外れる。型定義は null を許していないので
+			// 型を合わせて渡す (送る値は null のまま)
+			const request = {
+				sceneName,
+				transitionName: null,
+				transitionDuration: null,
+			} as unknown as {sceneName: string};
+			await withTimeout(
+				obs.call("SetSceneSceneTransitionOverride", request),
 				"SetSceneSceneTransitionOverride",
 			);
 		},
