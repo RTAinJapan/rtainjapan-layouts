@@ -103,3 +103,6 @@ typings/
 
 # Claude local files
 .claude/settings.local.json
+
+# Rちゃん中継のローカル設定
+/tools/rchan/relay/rchan-relay.json

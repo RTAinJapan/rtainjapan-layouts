@@ -2,7 +2,7 @@
 
 BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィクスの nameplate を光らせる機能のまとめ。
 
-シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md) を参照。
+シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md)、卓の音が配信に乗っているかを卓の Rちゃんのライトで知らせる機能は [rchan.md](./rchan.md) を参照。
 
 ## 何をしているか
 

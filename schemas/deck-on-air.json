@@ -1,0 +1,63 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"additionalProperties": false,
+	"description": "A 卓 / B 卓の音が配信に乗っているか。シーン切替の設定 (audio-config.sceneFade.strips.deckA / deckB) のストリップを WING から読んで判定する。卓に置く Rちゃんのライトがこれを表示する。",
+	"properties": {
+		"A": {"$ref": "#/definitions/deck"},
+		"B": {"$ref": "#/definitions/deck"}
+	},
+	"required": ["A", "B"],
+	"definitions": {
+		"deck": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"state": {
+					"type": "string",
+					"enum": ["on", "off", "unknown"],
+					"description": "on: 配信に乗っている / off: 乗っていない / unknown: 判定できない (WING から応答がない、ストリップが未設定など)",
+					"default": "unknown"
+				},
+				"reason": {
+					"type": "string",
+					"description": "unknown の理由 (ダッシュボード表示用)。on / off のときは空",
+					"default": ""
+				},
+				"target": {
+					"type": "string",
+					"description": "判定に使ったストリップ (`ch/37` `bus/5` `dca/1` など)。未設定なら空",
+					"default": ""
+				},
+				"fdrDb": {
+					"type": ["number", "null"],
+					"description": "最後に読めたフェーダー (dB)。DCA 以外は DCA を反映した値",
+					"default": null
+				},
+				"mute": {
+					"type": ["number", "null"],
+					"description": "最後に読めたミュート (0 = 解除)",
+					"default": null
+				}
+			},
+			"required": ["state", "reason", "target", "fdrDb", "mute"]
+		}
+	},
+	"default": {
+		"A": {
+			"state": "unknown",
+			"reason": "",
+			"target": "",
+			"fdrDb": null,
+			"mute": null
+		},
+		"B": {
+			"state": "unknown",
+			"reason": "",
+			"target": "",
+			"fdrDb": null,
+			"mute": null
+		}
+	}
+}

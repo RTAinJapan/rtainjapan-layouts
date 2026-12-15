@@ -32,6 +32,7 @@ import {AudioAssignment} from "./generated/audio-assignment";
 import {AudioChannelNames} from "./generated/audio-channel-names";
 import {AudioConfig} from "./generated/audio-config";
 import {AudioStatus} from "./generated/audio-status";
+import {DeckOnAir} from "./generated/deck-on-air";
 import {Ending} from "./generated/ending";
 import {SetupCounter} from "./generated/setup-counter";
 import {SceneSwitch} from "./generated/scene-switch";
@@ -96,6 +97,7 @@ type ReplicantMap = {
 	"audio-channel-names": AudioChannelNames;
 	"audio-config": AudioConfig;
 	"audio-status": AudioStatus;
+	"deck-on-air": DeckOnAir;
 	ending: Ending;
 	"setup-counter": SetupCounter;
 	"scene-switch": SceneSwitch;

@@ -390,6 +390,60 @@ const ConnectionSettings = ({
 	);
 };
 
+// A 卓 / B 卓の音が配信に乗っているか (deck-on-air)。卓の Rちゃんのライトと同じ状態。
+// 判定に使うのは、上の「シーン切替」の A卓 / B卓のストリップ
+const DECK_STATE_VIEW = {
+	on: {color: "#ef4444", label: "配信中"},
+	off: {color: "#6b7280", label: "配信に出ていない"},
+	unknown: {color: "#f59e0b", label: "不明"},
+} as const;
+
+const DeckOnAirStatus = () => {
+	const deckOnAir = useReplicant("deck-on-air");
+	return (
+		<div
+			style={{
+				fontSize: 12,
+				display: "flex",
+				flexWrap: "wrap",
+				alignItems: "center",
+				gap: 16,
+				marginBottom: 12,
+				paddingBottom: 12,
+				borderBottom: "1px solid #2a2e36",
+			}}
+		>
+			<span style={{opacity: 0.7}}>Rちゃん (卓の on-air)</span>
+			{(["A", "B"] as const).map((deck) => {
+				const d = deckOnAir?.[deck];
+				const view = DECK_STATE_VIEW[d?.state ?? "unknown"];
+				return (
+					<span
+						key={deck}
+						style={{display: "flex", alignItems: "center", gap: 6}}
+					>
+						<span
+							style={{
+								width: 10,
+								height: 10,
+								borderRadius: "50%",
+								background: view.color,
+								boxShadow: d?.state === "on" ? `0 0 6px ${view.color}` : "none",
+								display: "inline-block",
+							}}
+						/>
+						<span>{deck}卓</span>
+						<span style={{color: view.color}}>{view.label}</span>
+						{d?.state === "unknown" && d.reason && (
+							<span style={{opacity: 0.6}}>({d.reason})</span>
+						)}
+					</span>
+				);
+			})}
+		</div>
+	);
+};
+
 // 卓 (A/B) プリセットの編集。編集中は decksText(文字列バッファ)を表示、
 // 非編集中は replicant の値をそのまま表示する。
 const DeckTemplates = ({
@@ -722,6 +776,7 @@ const App = () => {
 				invalid={new Set(fadeErrors.map((e) => e.field))}
 				onChange={setFadeText}
 			/>
+			<DeckOnAirStatus />
 			<DeckTemplates
 				readDecks={config?.decks}
 				decksText={decksText}
