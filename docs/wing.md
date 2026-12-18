@@ -81,7 +81,7 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 ## 疑似サーバー (`src/extension/debug/fake-wing.ts`)
 
-実機なしで `wing.ts` を動かして確かめるための疑似 WING。`src/extension/debug/fake-tracker-socket.ts` と同じく、単体で起動する開発用スクリプト (ビルドには含まれない)。
+実機なしで `wing.ts` を動かして確かめるための疑似 WING。`src/extension/debug/fake-tracker.ts` と同じく、単体で起動する開発用スクリプト (ビルドには含まれない)。
 
 ```bash
 npx tsx src/extension/debug/fake-wing.ts
