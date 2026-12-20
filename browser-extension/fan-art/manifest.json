@@ -1,0 +1,29 @@
+{
+	"manifest_version": 3,
+	"name": "RTA in Japan ファンアート登録",
+	"version": "1.0.0",
+	"description": "X / Bluesky の投稿を、NodeCG (rtainjapan-layouts) のファンアート・ツイートに登録する",
+	"permissions": ["storage"],
+	"host_permissions": ["https://public.api.bsky.app/*"],
+	"optional_host_permissions": ["http://*/*", "https://*/*"],
+	"background": {
+		"service_worker": "background.js"
+	},
+	"content_scripts": [
+		{
+			"matches": ["https://x.com/*", "https://twitter.com/*"],
+			"js": ["content/common.js", "content/x.js"]
+		},
+		{
+			"matches": ["https://bsky.app/*"],
+			"js": ["content/common.js", "content/bluesky.js"]
+		}
+	],
+	"options_ui": {
+		"page": "options.html",
+		"open_in_tab": true
+	},
+	"action": {
+		"default_title": "ファンアート登録の設定"
+	}
+}
