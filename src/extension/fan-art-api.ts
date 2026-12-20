@@ -77,7 +77,7 @@ const parseFanArt = (body: unknown): ParseResult => {
 };
 
 /**
- * ブラウザ拡張機能 (browser-extension/fan-art) などから、ファンアート・ツイートを
+ * ブラウザ拡張機能 (RTAinJapan/fanart-extension) などから、ファンアート・ツイートを
  * 登録するための API。ダッシュボードの「ツイート」パネルの登録フォームと同じく
  * `tweets-temp` に追加し、画像URLの重複を `tweets-temp-images` で弾く。
  */
