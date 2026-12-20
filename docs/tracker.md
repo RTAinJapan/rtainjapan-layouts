@@ -4,14 +4,22 @@
 
 ## 何をしているか
 
-| 読むもの                                | 方法                                                           | 書き込む replicant                                     |
-| --------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------ |
-| イベントの寄付総額                      | `GET /search?type=event` を 10 秒ごと                          | `donation-total`                                       |
-| ラン・走者                              | `GET /search?type=run` / `runner` (`&event=<pk>`) を 10 秒ごと | `schedule`、`runners`                                  |
-| 入札 (選択肢のあるもの) とチャレンジ    | `GET /search?type=bid` / `bidtarget` を 10 秒ごと              | `bid-war`、`bid-challenge`                             |
-| コメント付きの寄付                      | `GET /search?type=donation` を 10 秒ごと                       | `donations`                                            |
-| 寄付の通知                              | WebSocket で `{"amount": …, "new_total": …}` を受ける          | `donation-total`。あわせて `donation` メッセージを送る |
-| 解説者 (スプレッドシートの「解説応募」) | Google Sheets API                                              | `schedule` の `commentators`                           |
+tracker の API v2 (`/api/v2/`) を使う。v1 (`/search`) は tracker 側で廃止された。
+
+| 読むもの                                | 方法                                                                     | 書き込む replicant                                     |
+| --------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------ |
+| イベントの寄付総額                      | `GET /api/v2/events/<event>/?totals` を 10 秒ごと                        | `donation-total`                                       |
+| ラン・走者                              | `GET /api/v2/events/<event>/runs/` / `talent/` を 10 秒ごと              | `schedule`、`runners`                                  |
+| 入札 (選択肢のあるもの) とチャレンジ    | `GET /api/v2/events/<event>/bids/` (と `runs/`) を 10 秒ごと             | `bid-war`、`bid-challenge`                             |
+| コメント付きの寄付                      | `GET /api/v2/events/<event>/donations/` を 10 秒ごと                     | `donations`                                            |
+| 寄付の通知                              | WebSocket (`/ws/donations/`) で `{"amount": …, "new_total": …}` を受ける | `donation-total`。あわせて `donation` メッセージを送る |
+| 解説者 (スプレッドシートの「解説応募」) | Google Sheets API                                                        | `schedule` の `commentators`                           |
+
+- 一覧の API は 1 ページ最大 500 件なので、`limit` / `offset` で最後のページまで読む
+- 走者はランの `runners` に入っている。走者の `twitch` / `nico` は RTA in Japan のフォークで足した項目
+- 入札は親・選択肢・チャレンジが 1 つの一覧で返る。`parent` があれば選択肢。ランの名前と順番は入っていないので、`speedrun` (ランの id) でランの一覧と突き合わせる
+- 匿名の寄付の名前は `(Anonymous)` で返る
+- API の型は `src/extension/tracker-api.ts`
 
 tracker に書き込むことはない。設定は bundle config の `tracker` (`domain`、`event`、`secure`、`websocket`)。
 
@@ -26,12 +34,12 @@ npx tsx src/extension/debug/fake-tracker.ts
 `cfg/rtainjapan-layouts.json` の `tracker` を次のようにする。
 
 ```json
-"tracker": {"domain": "localhost:8080", "secure": false, "event": 1, "websocket": "/ws"}
+"tracker": {"domain": "localhost:8080", "secure": false, "event": 1, "websocket": "/ws/donations/"}
 ```
 
 ### 再現している範囲
 
-- `GET /search?type=event|run|runner|bid|bidtarget|donation` に、`tracker.ts` が読むフィールドを持った JSON を返す。`event` パラメーターは見ず、いつも同じイベントのデータを返す
+- `GET /api/v2/events/<N>/`、`runs/`、`talent/`、`bids/`、`donations/` に、`tracker.ts` が読むフィールドを持った JSON を返す。一覧は本物と同じく `limit` / `offset` でページに分ける。`<N>` は見ず、いつも同じイベントのデータを返す
 - WebSocket はパスを問わず受け付け、寄付のたびに `{"amount": <金額>, "new_total": <総額>}` を全クライアントに送る
 - 寄付は 10〜40 秒ごとに自動で流れる。金額、コメントの有無、匿名かどうか、入札に回すかは毎回ランダム
 - 入札に寄付すると、選択肢とその親の入札の両方の金額が増える
@@ -40,7 +48,7 @@ npx tsx src/extension/debug/fake-tracker.ts
 ### データ
 
 - 既定では架空のイベントを使う。ラン 8 本 (走者 10 人)、選択肢のある入札 2 つ、チャレンジ 2 つ
-- `--from <url>` を付けると、起動時に本物の tracker からイベント・ラン・走者・入札を 1 回だけ読む。読むのは `--event` のイベント。寄付総額と入札の金額は 0 に戻す (`--keep-totals` で残す)。読めなかったときは架空のデータで動く
+- `--from <url>` を付けると、起動時に本物の tracker (API v2) からイベント・ラン・走者・入札を 1 回だけ読む。読むのは `--event` のイベント。寄付総額と入札の金額は 0 に戻す (`--keep-totals` で残す)。読めなかったときは架空のデータで動く
 
 ### オプション
 
