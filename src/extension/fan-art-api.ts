@@ -7,9 +7,11 @@ type FanArt = TweetsTemp[number];
 // API で受け取る service の値から、tweets-temp に入れる値への対応。
 // tweets-temp の値はダッシュボードの登録フォームの選択肢と同じで、表示にも
 // 使われているため、API の値とは分けて入口で変換する。
+// other は X / Bluesky 以外のサービスの投稿を受け入れるための枠。
 const SERVICES: Record<string, string> = {
 	x: "X(twitter)",
 	bluesky: "Bluesky",
+	other: "その他",
 };
 
 type ParseResult = {ok: true; value: FanArt} | {ok: false; error: string};
