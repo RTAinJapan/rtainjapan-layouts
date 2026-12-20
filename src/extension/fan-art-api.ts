@@ -101,9 +101,11 @@ export const fanArtApi = (nodecg: NodeCG) => {
 
 	const router = express();
 
-	// 拡張機能のオプション画面の接続テスト用。
+	// 登録済みの画像URLの一覧。拡張機能が投稿ごとに登録済みかどうかを表示するのと、
+	// 設定画面の接続テストに使う。表示や削除で tweets-temp から消えたものも含む
+	// (重複チェックと同じ範囲)。
 	router.get("/", (_req, res) => {
-		res.json({ok: true, count: tweetsTempRep.value?.length ?? 0});
+		res.json({ok: true, images: tweetsTempImagesRep.value ?? []});
 	});
 
 	router.post("/", (req, res) => {

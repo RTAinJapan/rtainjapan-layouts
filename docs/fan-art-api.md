@@ -10,7 +10,16 @@ NodeCG と同じポートに `/fan-art` としてマウントされる。NodeCG 
 
 ### `GET /fan-art`
 
-接続テスト用。`{"ok": true, "count": <登録済みのツイート数>}` を返す。
+登録済みの画像URLの一覧を返す。拡張機能が、投稿ごとに登録済みかどうかを表示するのに使う。
+
+```json
+{
+	"ok": true,
+	"images": ["https://pbs.twimg.com/media/xxxx?format=jpg&name=large"]
+}
+```
+
+`images` は重複チェックに使っている `tweets-temp-images` の中身そのもので、ダッシュボードから手で登録したものも、表示や削除でツイート一覧から消えたものも含む。URL は登録されたときの形のままなので、同じ画像でもサイズ指定 (`name=large` / `name=orig` など) が違うことがある。
 
 ### `POST /fan-art`
 
