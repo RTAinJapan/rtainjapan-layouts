@@ -4,8 +4,13 @@ import type {TweetsTemp} from "../nodecg/generated/tweets-temp";
 
 type FanArt = TweetsTemp[number];
 
-// ダッシュボードの登録フォームのサービス選択肢と同じ値。
-const SERVICES = ["X(twitter)", "Bluesky"];
+// API で受け取る service の値から、tweets-temp に入れる値への対応。
+// tweets-temp の値はダッシュボードの登録フォームの選択肢と同じで、表示にも
+// 使われているため、API の値とは分けて入口で変換する。
+const SERVICES: Record<string, string> = {
+	x: "X(twitter)",
+	bluesky: "Bluesky",
+};
 
 type ParseResult = {ok: true; value: FanArt} | {ok: false; error: string};
 
@@ -35,10 +40,14 @@ const parseFanArt = (body: unknown): ParseResult => {
 	if (!isNonEmptyString(userId)) {
 		return {ok: false, error: "userId (ユーザーID) がありません"};
 	}
-	if (typeof service !== "string" || !SERVICES.includes(service)) {
+	const internalService =
+		typeof service === "string" && Object.hasOwn(SERVICES, service)
+			? SERVICES[service]
+			: undefined;
+	if (!internalService) {
 		return {
 			ok: false,
-			error: `service は ${SERVICES.join(" / ")} のどれかにしてください`,
+			error: `service は ${Object.keys(SERVICES).join(" / ")} のどれかにしてください`,
 		};
 	}
 	if (image !== undefined && image !== "" && typeof image !== "string") {
@@ -67,7 +76,7 @@ const parseFanArt = (body: unknown): ParseResult => {
 		text: bodyText,
 		name: name.trim(),
 		userId: userId.trim().replace(/^@/, ""),
-		service,
+		service: internalService,
 		queued: queued ?? false,
 	};
 	if (imageUrl) {
