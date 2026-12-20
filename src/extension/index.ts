@@ -5,6 +5,7 @@ import {NodeCG} from "./nodecg";
 import {twitch} from "./twitch";
 import {setupObs} from "./obs";
 import {setupTweetQueue} from "./tweet-queue";
+import {fanArtApi} from "./fan-art-api";
 import {tracker} from "./tracker";
 import {music} from "./music";
 import {wing} from "./wing";
@@ -19,6 +20,7 @@ export default (nodecg: NodeCG) => {
 	twitch(nodecg);
 	const obs = setupObs(nodecg);
 	setupTweetQueue(nodecg);
+	fanArtApi(nodecg);
 	tracker(nodecg);
 	wing(nodecg);
 	wingNames(nodecg);
