@@ -1,15 +1,15 @@
 // 寄付 tracker の疑似サーバー (開発・動作確認用)
 //
 // src/extension/tracker.ts が使う範囲だけを再現する:
-//   - GET /search?type=event|run|runner|bid|bidtarget|donation[&event=N]
-//     (tracker.ts は 10 秒ごとにこれを読む)
-//   - WebSocket (パスは何でもよい。cfg では /ws にする) で寄付ごとに
+//   - API v2 の GET /api/v2/events/<N>/[runs|talent|bids|donations]/
+//     (tracker.ts は 10 秒ごとにこれを読む。limit / offset のページ分けも再現する)
+//   - WebSocket (パスは何でもよい。cfg では /ws/donations/ にする) で寄付ごとに
 //     {"amount": <金額>, "new_total": <総額>} を送る
-//   - 寄付は自動で流れる。ほかに標準入力のコマンドで寄付や入札を入れられる
+//   - 寄付は自動で流れる。ほかに標準入力のコマンドで寄付や寄付額投票を入れられる
 //
 // データ:
-//   - 既定では、架空のイベント (ラン 8 本、入札 4 つ) を使う
-//   - --from を付けると、本物の tracker からラン・走者・入札を起動時に 1 回だけ写し取る。
+//   - 既定では、架空のイベント (RTA 8 本、寄付額投票 4 つ) を使う
+//   - --from を付けると、本物の tracker から RTA・走者・寄付額投票を起動時に 1 回だけ写し取る。
 //     金額は 0 から始める (開催前の確認用)。本物の tracker に書き込むことはない
 //
 // 起動:
@@ -31,8 +31,8 @@ Options:
   --port <port>          待ち受けポート (既定 8080)
   --event <pk>           イベントの pk (既定 1。cfg の tracker.event と合わせる)
   --from <url>           本物の tracker (例 https://tracker.example.com) から
-                         ラン・走者・入札を写し取る。--event のイベントを読む
-  --keep-totals          --from のとき、入札の金額を 0 に戻さずそのまま使う
+                         RTA・走者・寄付額投票を写し取る。--event のイベントを読む
+  --keep-totals          --from のとき、寄付額投票の金額を 0 に戻さずそのまま使う
   --interval <min-max>   自動の寄付の間隔 (秒、既定 10-40)
   --no-auto              自動の寄付を止めた状態で始める
   -v, --verbose          受けたリクエストをすべて表示する
@@ -82,15 +82,15 @@ const debug = (msg: string) => {
 
 // ---- データ ------------------------------------------------------
 
-// tracker の /search が返す 1 件。tracker.ts は fields の一部しか見ない
+// 内部で持つ 1 件。応答するときに API v2 の形に直す (toV2 を参照)
 type Row = {model: string; pk: number; fields: Record<string, unknown>};
 
 type State = {
 	event: Row;
 	runs: Row[];
 	runners: Row[];
-	bids: Row[]; // 入札 (親) とチャレンジ (istarget かつ goal あり)
-	targets: Row[]; // 入札の選択肢 (parent あり)
+	bids: Row[]; // 寄付額投票 (親) と寄付額チャレンジ (istarget かつ goal あり)
+	targets: Row[]; // 寄付額投票の選択肢 (parent あり)
 	donations: Row[];
 };
 
@@ -198,8 +198,8 @@ const sampleState = (): State => {
 			},
 		}),
 	);
-	const runOf = (order: number) => runs[order - 1]!.fields;
-	// goal があるものはチャレンジ (istarget かつ goal > 0)、ないものは選択肢のある入札
+	const runOf = (order: number) => runs[order - 1]!;
+	// goal があるものは寄付額チャレンジ (istarget かつ goal > 0)、ないものは選択肢のある寄付額投票
 	const bid = (
 		pk: number,
 		order: number,
@@ -217,7 +217,8 @@ const sampleState = (): State => {
 			parent: null as number | null,
 			total: 0,
 			count: 0,
-			speedrun__name: runOf(order)["name"],
+			speedrun: runOf(order).pk,
+			speedrun__name: runOf(order).fields["name"],
 			speedrun__order: order,
 		},
 	});
@@ -270,30 +271,64 @@ const sampleState = (): State => {
 	};
 };
 
+// 本物の tracker (API v2) から読んで、内部の形にする
 const fetchState = async (from: string): Promise<State> => {
-	const get = async (type: string): Promise<Row[]> => {
-		const url = new URL("/search", from);
-		url.searchParams.set("type", type);
-		if (type !== "event") url.searchParams.set("event", String(EVENT_PK));
+	type V2 = Record<string, unknown> & {id: number};
+	const getOne = async (path: string) => {
+		const url = new URL(`/api/v2/events/${EVENT_PK}/${path}`, from);
 		const res = await fetch(url, {signal: AbortSignal.timeout(15_000)});
 		if (!res.ok) throw new Error(`${url.href}: HTTP ${res.status}`);
-		return (await res.json()) as Row[];
+		return (await res.json()) as unknown;
 	};
-	const [events, runs, runners, bids, targets] = await Promise.all([
-		get("event"),
-		get("run"),
-		get("runner"),
-		get("bid"),
-		get("bidtarget"),
+	const getList = async (path: string): Promise<V2[]> => {
+		const items: V2[] = [];
+		for (let offset = 0; ; offset += 500) {
+			const page = (await getOne(`${path}?limit=500&offset=${offset}`)) as {
+				next: string | null;
+				results: V2[];
+			};
+			items.push(...page.results);
+			if (!page.next || page.results.length === 0) return items;
+		}
+	};
+	const [event, runsV2, talent, bidsV2] = await Promise.all([
+		getOne("") as Promise<V2>,
+		getList("runs/"),
+		getList("talent/"),
+		getList("bids/"),
 	]);
-	const event = events.find((e) => e.pk === EVENT_PK);
-	if (!event) throw new Error(`event ${EVENT_PK} not found at ${from}`);
+	const runs: Row[] = runsV2.map(({id, runners, ...f}) => ({
+		model: "tracker.speedrun",
+		pk: id,
+		fields: {...f, runners: (runners as V2[]).map((r) => r.id)},
+	}));
+	const runners: Row[] = talent.map(({id, ...f}) => ({
+		model: "tracker.runner",
+		pk: id,
+		fields: f,
+	}));
+	const toRow = ({id, ...f}: V2): Row => {
+		const run = runs.find((r) => r.pk === f["speedrun"]);
+		return {
+			model: "tracker.bid",
+			pk: id,
+			fields: {
+				...f,
+				speedrun__name: run?.fields["name"] ?? "",
+				speedrun__order: run?.fields["order"] ?? null,
+			},
+		};
+	};
 	const state: State = {
-		event: {...event, fields: {...event.fields, amount: 0, count: 0}},
+		event: {
+			model: "tracker.event",
+			pk: EVENT_PK,
+			fields: {short: event["short"], name: event["name"], amount: 0, count: 0},
+		},
 		runs,
 		runners,
-		bids,
-		targets,
+		bids: bidsV2.filter((b) => b["parent"] == null).map(toRow),
+		targets: bidsV2.filter((b) => b["parent"] != null).map(toRow),
 		donations: [],
 	};
 	if (!opts["keep-totals"]) {
@@ -340,7 +375,7 @@ const AMOUNTS = [
 const pick = <T>(a: readonly T[]): T =>
 	a[Math.floor(Math.random() * a.length)]!;
 
-// 寄付を足せる入札 (選択肢か、チャレンジ)。どちらも親かそれ自身が OPENED のもの
+// 寄付を足せる寄付額投票 (選択肢か、寄付額チャレンジ)。どちらも親かそれ自身が OPENED のもの
 const openBidTargets = () => [
 	...state.targets.filter((t) => {
 		const parent = state.bids.find((b) => b.pk === t.fields["parent"]);
@@ -505,35 +540,121 @@ const handleIncoming = (socket: Duplex) => {
 
 // ---- HTTP ------------------------------------------------------
 
-const search = (type: string | null): Row[] | null => {
-	switch (type) {
-		case "event":
-			return [state.event];
-		case "run":
-			return state.runs;
-		case "runner":
-			return state.runners;
-		case "bid":
-			return state.bids;
-		case "bidtarget":
-			return state.targets;
-		case "donation":
-			return state.donations;
+// 内部の 1 件を、API v2 が返す形に直す
+const talentV2 = (r: Row) => ({
+	type: "talent",
+	id: r.pk,
+	name: r.fields["name"],
+	stream: r.fields["stream"] ?? "",
+	twitter: r.fields["twitter"] ?? "",
+	youtube: r.fields["youtube"] ?? "",
+	twitch: r.fields["twitch"] ?? "",
+	nico: r.fields["nico"] ?? "",
+	platform: r.fields["platform"] ?? "TWITCH",
+	pronouns: r.fields["pronouns"] ?? "",
+});
+
+const toV2 = {
+	event: () => {
+		const f = state.event.fields;
+		return {
+			type: "event",
+			id: state.event.pk,
+			short: f["short"],
+			name: f["name"],
+			amount: num(f["amount"]),
+			donation_total: num(f["amount"]),
+			donation_count: num(f["count"]),
+		};
+	},
+	run: (r: Row) => ({
+		type: "speedrun",
+		id: r.pk,
+		name: r.fields["name"],
+		display_name: r.fields["display_name"] ?? "",
+		twitch_name: r.fields["twitch_name"] ?? "",
+		category: r.fields["category"],
+		console: r.fields["console"],
+		release_year: r.fields["release_year"] ?? null,
+		run_time: r.fields["run_time"],
+		setup_time: r.fields["setup_time"],
+		order: r.fields["order"] ?? null,
+		runners: ((r.fields["runners"] as number[]) ?? [])
+			.map((pk) => state.runners.find((t) => t.pk === pk))
+			.filter((t): t is Row => !!t)
+			.map(talentV2),
+	}),
+	bid: (b: Row) => ({
+		type: "bid",
+		id: b.pk,
+		name: b.fields["name"],
+		speedrun: b.fields["speedrun"] ?? null,
+		parent: b.fields["parent"] ?? null,
+		state: b.fields["state"],
+		goal: b.fields["goal"] ?? null,
+		total: num(b.fields["total"]),
+		count: num(b.fields["count"]),
+		istarget: !!b.fields["istarget"],
+	}),
+	donation: (d: Row) => ({
+		type: "donation",
+		id: d.pk,
+		donor_name:
+			d.fields["donor__public"] === "(匿名)"
+				? "(Anonymous)"
+				: d.fields["donor__public"],
+		amount: num(d.fields["amount"]),
+		...(d.fields["commentstate"] === "APPROVED"
+			? {comment: d.fields["comment"]}
+			: {}),
+		commentstate: d.fields["commentstate"],
+		timereceived: d.fields["timereceived"],
+	}),
+};
+
+const list = (kind: string | undefined): unknown[] | null => {
+	switch (kind) {
+		case "runs":
+			return state.runs.map(toV2.run);
+		case "talent":
+			return state.runners.map(talentV2);
+		case "bids":
+			return [...state.bids, ...state.targets].map(toV2.bid);
+		case "donations":
+			// 本物と同じく新しい順
+			return [...state.donations].reverse().map(toV2.donation);
 		default:
 			return null;
 	}
 };
+
+// limit / offset でページに分ける (本物と同じく最大 500 件)
+const paginate = (items: unknown[], url: URL) => {
+	const limit = Math.min(Number(url.searchParams.get("limit") ?? 500), 500);
+	const offset = Number(url.searchParams.get("offset") ?? 0);
+	const results = items.slice(offset, offset + limit);
+	const next =
+		offset + limit < items.length
+			? `${url.origin}${url.pathname}?limit=${limit}&offset=${offset + limit}`
+			: null;
+	return {count: items.length, next, previous: null, results};
+};
+
+const API_PATH = /^\/api\/v2\/events\/(\d+)\/?(?:(\w+)\/?)?$/;
 
 const server = http.createServer((req, res) => {
 	const url = new URL(req.url ?? "/", "http://localhost");
 	debug(
 		`${req.method} ${url.pathname}${url.search} from ${req.socket.remoteAddress}`,
 	);
-	if (req.method === "GET" && url.pathname.replace(/\/$/, "") === "/search") {
-		const rows = search(url.searchParams.get("type"));
-		if (rows) {
+	const m = API_PATH.exec(url.pathname);
+	if (req.method === "GET" && m) {
+		// event の id は見ず、いつも同じイベントのデータを返す
+		const kind = m[2];
+		const body = kind === undefined ? toV2.event() : list(kind);
+		if (body) {
 			res.writeHead(200, {"content-type": "application/json; charset=utf-8"});
-			res.end(JSON.stringify(rows));
+			res.end(JSON.stringify(Array.isArray(body) ? paginate(body, url) : body));
 			return;
 		}
 	}
@@ -575,9 +696,9 @@ server.on("upgrade", (req, socket) => {
 const HELP = `commands:
   donate <金額> [コメント]          寄付する (名前は適当に付く)
   anon <金額> [コメント]            匿名で寄付する
-  bid <pk> <金額> [コメント]        入札の選択肢 / チャレンジに寄付する
-  bids                              入札の一覧 (pk、状態、金額)
-  open <pk|all> / close <pk|all>    入札を受付中 (OPENED) / 締切 (CLOSED) にする
+  bid <pk> <金額> [コメント]        寄付額投票の選択肢 / 寄付額チャレンジに寄付する
+  bids                              寄付額投票の一覧 (pk、状態、金額)
+  open <pk|all> / close <pk|all>    寄付額投票を受付中 (OPENED) / 締切 (CLOSED) にする
   total <金額>                      総額を書き換える (寄付は増えない)
   auto <on|off>                     自動の寄付
   interval <秒> | <最小-最大>       自動の寄付の間隔
@@ -722,7 +843,7 @@ const main = async () => {
 	state = structuredClone(initial);
 	server.listen(PORT, () => {
 		log(
-			`listening on http://0.0.0.0:${PORT} (GET /search, WebSocket on any path)`,
+			`listening on http://0.0.0.0:${PORT} (GET /api/v2/events/${EVENT_PK}/..., WebSocket on any path)`,
 		);
 		log(runCommand("status") ?? "");
 		log('ready. type "help" for commands');

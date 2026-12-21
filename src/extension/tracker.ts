@@ -1,19 +1,21 @@
 import WebSocket from "ws";
 import {NodeCG} from "./nodecg";
 import {sheets} from "@googleapis/sheets";
-import type EventSample from "./sample-json/tracker/event.json";
-import type RunSample from "./sample-json/tracker/run.json";
-import type RunnerSample from "./sample-json/tracker/runner.json";
-import type BidSample from "./sample-json/tracker/bid.json";
-import type BidTargetSample from "./sample-json/tracker/bidtarget.json";
-import type DonationSample from "./sample-json/tracker/donation.json";
 import {BidChallenge, Donation, Run} from "../nodecg/replicants";
 import {klona as clone} from "klona/json";
 import {zipObject} from "./lib/array";
+import {
+	ANONYMOUS_DONOR,
+	type TrackerBid,
+	type TrackerDonation,
+	type TrackerEvent,
+	type TrackerPage,
+	type TrackerRun,
+	type TrackerTalent,
+} from "./tracker-api";
 
-type CommentDonation = (typeof DonationSample)[number] & {
-	fields: {comment: string};
-};
+// tracker の API v2 は 1 ページ最大 500 件
+const PAGE_LIMIT = 500;
 
 let eventName: string | null = null;
 
@@ -41,26 +43,40 @@ export const tracker = async (nodecg: NodeCG) => {
 	const donationsRep = nodecg.Replicant("donations");
 	const checklistRep = nodecg.Replicant("checklist");
 
-	const requestSearch = async <T>(type: string) => {
-		const schema = trackerConfig.secure ? "https" : "http";
-		const url = new URL("/search", `${schema}://${trackerConfig.domain}`);
-		url.searchParams.append("type", type);
-		if (type !== "event") {
-			url.searchParams.append("event", String(trackerConfig.event));
+	const schema = trackerConfig.secure ? "https" : "http";
+	const apiUrl = (path: string) =>
+		new URL(
+			`/api/v2/events/${trackerConfig.event}/${path}`,
+			`${schema}://${trackerConfig.domain}`,
+		);
+
+	// 一覧の API を、最後のページまで読んで 1 つの配列にする
+	const requestList = async <T>(path: string) => {
+		const items: T[] = [];
+		for (let offset = 0; ; offset += PAGE_LIMIT) {
+			const url = apiUrl(path);
+			url.searchParams.set("limit", String(PAGE_LIMIT));
+			url.searchParams.set("offset", String(offset));
+			const page = await got.get(url.href).json<TrackerPage<T>>();
+			items.push(...page.results);
+			if (!page.next || page.results.length === 0) {
+				return items;
+			}
 		}
-		const res = await got.get(url.href).json<T>();
-		return res;
 	};
 
 	const updateEventData = async () => {
 		try {
-			const res = await requestSearch<typeof EventSample>("event");
-			const event = res.find((e) => e.pk === trackerConfig.event);
+			const url = apiUrl("");
+			url.searchParams.set("totals", "");
+			const event = await got.get(url.href).json<TrackerEvent>();
 
-			eventName = event?.fields.name || null;
+			eventName = event.name || null;
 
-			const total = event?.fields.amount;
-			donationTotalRep.value = total;
+			const total = event.donation_total ?? event.amount;
+			if (typeof total === "number") {
+				donationTotalRep.value = total;
+			}
 		} catch (error) {
 			log.error(error);
 		}
@@ -102,22 +118,23 @@ export const tracker = async (nodecg: NodeCG) => {
 		try {
 			const prevSchedule = scheduleRep.value ? clone(scheduleRep.value) : [];
 			const [runs, runners, commentators] = await Promise.all([
-				requestSearch<typeof RunSample>("run"),
-				requestSearch<typeof RunnerSample>("runner"),
+				requestList<TrackerRun>("runs/"),
+				requestList<TrackerTalent>("talent/"),
 				fetchCommentators(),
 			]);
 			scheduleRep.value = runs
 				.filter((run) => {
 					// バックアップゲームをスケジュールから除外
-					return run.fields.order !== null;
+					return run.order !== null;
 				})
+				.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 				.map<Run>((run, index) => {
 					const prevCompletedChecklist =
-						prevSchedule.find((prevRun) => prevRun.pk === run.pk)
+						prevSchedule.find((prevRun) => prevRun.pk === run.id)
 							?.completedChecklist ?? [];
 					const runCommentators = commentators
 						.filter((commentator) => {
-							return commentator.gameCategory.endsWith(`- ${run.pk}`);
+							return commentator.gameCategory.endsWith(`- ${run.id}`);
 						})
 						.map((commentator) => ({
 							name: commentator.name,
@@ -126,33 +143,31 @@ export const tracker = async (nodecg: NodeCG) => {
 							nico: commentator.nico,
 						}));
 					return {
-						pk: run.pk,
+						pk: run.id,
 						index,
-						title: run.fields.name,
-						englishTitle: run.fields.twitch_name,
-						category: run.fields.category,
-						platform: run.fields.console,
-						releaseYear: run.fields.release_year,
-						runDuration: run.fields.run_time,
-						setupDuration: run.fields.setup_time,
+						title: run.name,
+						englishTitle: run.twitch_name,
+						category: run.category,
+						platform: run.console,
+						releaseYear: run.release_year,
+						runDuration: run.run_time,
+						setupDuration: run.setup_time,
 						camera: true,
-						runners: run.fields.runners.map((runnerId) => {
-							const runner = runners.find((runner) => runner.pk === runnerId);
-							return {
-								pk: runnerId,
-								name: runner?.fields.name ?? "",
-								twitch: runner?.fields.twitch,
-								nico: runner?.fields.nico,
-								youtube: runner?.fields.youtube,
-								twitter: runner?.fields.twitter,
-								camera: true,
-							};
-						}),
+						// 走者は RTA の中にそのまま入っている
+						runners: run.runners.map((runner) => ({
+							pk: runner.id,
+							name: runner.name,
+							twitch: runner.twitch,
+							nico: runner.nico,
+							youtube: runner.youtube,
+							twitter: runner.twitter,
+							camera: true,
+						})),
 						commentators: [
 							runCommentators[0] ?? null,
 							runCommentators[1] ?? null,
 						],
-						twitchGameId: run.fields.twitch_name,
+						twitchGameId: run.twitch_name,
 						completedChecklist:
 							checklistRep.value
 								?.filter((checklist) => {
@@ -161,7 +176,7 @@ export const tracker = async (nodecg: NodeCG) => {
 								.map((checklist) => checklist.pk) ?? [],
 					};
 				});
-			runnersRep.value = runners.map((runner) => runner.fields.name);
+			runnersRep.value = runners.map((runner) => runner.name);
 		} catch (error) {
 			log.error(error);
 		}
@@ -169,34 +184,43 @@ export const tracker = async (nodecg: NodeCG) => {
 
 	const updateBids = async () => {
 		try {
-			const [bids, bidTargets] = await Promise.all([
-				requestSearch<typeof BidSample>("bid"),
-				requestSearch<typeof BidTargetSample>("bidtarget"),
+			// v2 では親の寄付額投票・選択肢・寄付額チャレンジが 1 つの一覧で返る。
+			// RTA の名前と順番は入っていないので、RTA の一覧と突き合わせる
+			const [allBids, runs] = await Promise.all([
+				requestList<TrackerBid>("bids/"),
+				requestList<TrackerRun>("runs/"),
 			]);
-			const openTargets = bidTargets.filter(
-				(target) => target.fields.state === "OPENED",
+			const runById = new Map(runs.map((run) => [run.id, run]));
+			const runOrder = (bid: TrackerBid) =>
+				(bid.speedrun !== null ? runById.get(bid.speedrun)?.order : null) ??
+				Number.MAX_SAFE_INTEGER;
+			const runName = (bid: TrackerBid) =>
+				(bid.speedrun !== null ? runById.get(bid.speedrun)?.name : null) ?? "";
+
+			const bids = allBids.filter((bid) => bid.parent === null);
+			const openTargets = allBids.filter(
+				(target) => target.parent !== null && target.state === "OPENED",
 			);
 			const updatedBidWars = bids
-				.filter((bid) => bid.fields.state === "OPENED" && !bid.fields.istarget)
-				.sort((a, b) => a.fields.speedrun__order - b.fields.speedrun__order)
+				.filter((bid) => bid.state === "OPENED" && !bid.istarget)
+				.sort((a, b) => runOrder(a) - runOrder(b))
 				.map((bid) => {
 					return {
-						pk: bid.pk,
-						name: bid.fields.name,
-						game: bid.fields.speedrun__name,
+						pk: bid.id,
+						name: bid.name,
+						game: runName(bid),
 						targets: openTargets
-							.filter((target) => target.fields.parent === bid.pk)
-							.sort((a, b) => Number(b.fields.total) - Number(a.fields.total))
+							.filter((target) => target.parent === bid.id)
+							.sort((a, b) => Number(b.total) - Number(a.total))
 							.map((target) => {
-								const {name, total} = target.fields;
 								return {
-									pk: target.pk,
-									name,
-									total: Number(total),
+									pk: target.id,
+									name: target.name,
+									total: Number(target.total),
 									percent:
-										Number(bid.fields.total) === 0
+										Number(bid.total) === 0
 											? 0
-											: Number(target.fields.total) / Number(bid.fields.total),
+											: Number(target.total) / Number(bid.total),
 								};
 							}),
 					};
@@ -206,21 +230,17 @@ export const tracker = async (nodecg: NodeCG) => {
 			const updatedBidChallenges = bids
 				.filter(
 					(bid) =>
-						bid.fields.state === "OPENED" &&
-						bid.fields.istarget &&
-						Number(bid.fields.goal) > 0,
+						bid.state === "OPENED" && bid.istarget && Number(bid.goal) > 0,
 				)
-				.sort((a, b) => a.fields.speedrun__order - b.fields.speedrun__order)
+				.sort((a, b) => runOrder(a) - runOrder(b))
 				.map((bid): BidChallenge[number] => ({
-					pk: bid.pk,
-					name: bid.fields.name,
-					game: bid.fields.speedrun__name,
-					goal: Number(bid.fields.goal),
-					total: Number(bid.fields.total),
+					pk: bid.id,
+					name: bid.name,
+					game: runName(bid),
+					goal: Number(bid.goal),
+					total: Number(bid.total),
 					percent:
-						Number(bid.fields.total) === 0
-							? 0
-							: Number(bid.fields.total) / Number(bid.fields.goal),
+						Number(bid.total) === 0 ? 0 : Number(bid.total) / Number(bid.goal),
 				}));
 			bidChallengeRep.value = updatedBidChallenges;
 		} catch (error) {
@@ -233,23 +253,24 @@ export const tracker = async (nodecg: NodeCG) => {
 			const lastDonations = Object.fromEntries(
 				donationsRep.value?.map((d) => [d.pk, d]) || [],
 			);
-			const donations = await requestSearch<typeof DonationSample>("donation");
+			const donations = await requestList<TrackerDonation>("donations/");
 
 			const updated = donations
-				.sort((a, b) => b.pk - a.pk)
+				.sort((a, b) => b.id - a.id)
 				.filter(
-					(donation): donation is CommentDonation => !!donation.fields.comment,
+					(donation): donation is TrackerDonation & {comment: string} =>
+						!!donation.comment,
 				)
 				.map((donation): Donation => {
-					const exists = lastDonations[donation.pk];
+					const exists = lastDonations[donation.id];
 					return {
-						pk: donation.pk,
+						pk: donation.id,
 						name:
-							donation.fields.donor__public === "(匿名)"
+							donation.donor_name === ANONYMOUS_DONOR
 								? null
-								: donation.fields.donor__public,
-						amount: donation.fields.amount,
-						comment: donation.fields.comment,
+								: donation.donor_name,
+						amount: Number(donation.amount),
+						comment: donation.comment,
 						featured: exists?.featured || false,
 					};
 				});
