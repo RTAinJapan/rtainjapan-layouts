@@ -5,11 +5,11 @@
 //     (tracker.ts は 10 秒ごとにこれを読む。limit / offset のページ分けも再現する)
 //   - WebSocket (パスは何でもよい。cfg では /ws/donations/ にする) で寄付ごとに
 //     {"amount": <金額>, "new_total": <総額>} を送る
-//   - 寄付は自動で流れる。ほかに標準入力のコマンドで寄付や入札を入れられる
+//   - 寄付は自動で流れる。ほかに標準入力のコマンドで寄付や寄付額投票を入れられる
 //
 // データ:
-//   - 既定では、架空のイベント (ラン 8 本、入札 4 つ) を使う
-//   - --from を付けると、本物の tracker からラン・走者・入札を起動時に 1 回だけ写し取る。
+//   - 既定では、架空のイベント (RTA 8 本、寄付額投票 4 つ) を使う
+//   - --from を付けると、本物の tracker から RTA・走者・寄付額投票を起動時に 1 回だけ写し取る。
 //     金額は 0 から始める (開催前の確認用)。本物の tracker に書き込むことはない
 //
 // 起動:
@@ -31,8 +31,8 @@ Options:
   --port <port>          待ち受けポート (既定 8080)
   --event <pk>           イベントの pk (既定 1。cfg の tracker.event と合わせる)
   --from <url>           本物の tracker (例 https://tracker.example.com) から
-                         ラン・走者・入札を写し取る。--event のイベントを読む
-  --keep-totals          --from のとき、入札の金額を 0 に戻さずそのまま使う
+                         RTA・走者・寄付額投票を写し取る。--event のイベントを読む
+  --keep-totals          --from のとき、寄付額投票の金額を 0 に戻さずそのまま使う
   --interval <min-max>   自動の寄付の間隔 (秒、既定 10-40)
   --no-auto              自動の寄付を止めた状態で始める
   -v, --verbose          受けたリクエストをすべて表示する
@@ -89,8 +89,8 @@ type State = {
 	event: Row;
 	runs: Row[];
 	runners: Row[];
-	bids: Row[]; // 入札 (親) とチャレンジ (istarget かつ goal あり)
-	targets: Row[]; // 入札の選択肢 (parent あり)
+	bids: Row[]; // 寄付額投票 (親) と寄付額チャレンジ (istarget かつ goal あり)
+	targets: Row[]; // 寄付額投票の選択肢 (parent あり)
 	donations: Row[];
 };
 
@@ -199,7 +199,7 @@ const sampleState = (): State => {
 		}),
 	);
 	const runOf = (order: number) => runs[order - 1]!;
-	// goal があるものはチャレンジ (istarget かつ goal > 0)、ないものは選択肢のある入札
+	// goal があるものは寄付額チャレンジ (istarget かつ goal > 0)、ないものは選択肢のある寄付額投票
 	const bid = (
 		pk: number,
 		order: number,
@@ -375,7 +375,7 @@ const AMOUNTS = [
 const pick = <T>(a: readonly T[]): T =>
 	a[Math.floor(Math.random() * a.length)]!;
 
-// 寄付を足せる入札 (選択肢か、チャレンジ)。どちらも親かそれ自身が OPENED のもの
+// 寄付を足せる寄付額投票 (選択肢か、寄付額チャレンジ)。どちらも親かそれ自身が OPENED のもの
 const openBidTargets = () => [
 	...state.targets.filter((t) => {
 		const parent = state.bids.find((b) => b.pk === t.fields["parent"]);
@@ -696,9 +696,9 @@ server.on("upgrade", (req, socket) => {
 const HELP = `commands:
   donate <金額> [コメント]          寄付する (名前は適当に付く)
   anon <金額> [コメント]            匿名で寄付する
-  bid <pk> <金額> [コメント]        入札の選択肢 / チャレンジに寄付する
-  bids                              入札の一覧 (pk、状態、金額)
-  open <pk|all> / close <pk|all>    入札を受付中 (OPENED) / 締切 (CLOSED) にする
+  bid <pk> <金額> [コメント]        寄付額投票の選択肢 / 寄付額チャレンジに寄付する
+  bids                              寄付額投票の一覧 (pk、状態、金額)
+  open <pk|all> / close <pk|all>    寄付額投票を受付中 (OPENED) / 締切 (CLOSED) にする
   total <金額>                      総額を書き換える (寄付は増えない)
   auto <on|off>                     自動の寄付
   interval <秒> | <最小-最大>       自動の寄付の間隔

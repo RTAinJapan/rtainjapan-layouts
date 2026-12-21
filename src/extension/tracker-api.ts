@@ -21,7 +21,7 @@ export type TrackerEvent = {
 	donation_count: number | null;
 };
 
-/** `GET /api/v2/events/<id>/talent/` と、ランの `runners` の中身 */
+/** `GET /api/v2/events/<id>/talent/` と、RTA の `runners` の中身 */
 export type TrackerTalent = {
 	type: "talent";
 	id: number;
@@ -55,14 +55,14 @@ export type TrackerRun = {
 	runners: TrackerTalent[];
 };
 
-/** `GET /api/v2/events/<id>/bids/`。親の入札、選択肢、チャレンジがすべて入る */
+/** `GET /api/v2/events/<id>/bids/`。親の寄付額投票、選択肢、寄付額チャレンジがすべて入る */
 export type TrackerBid = {
 	type: "bid";
 	id: number;
 	name: string;
-	/** ラン の id。ランに紐付かない入札は null */
+	/** RTA の id。RTA に紐付かない寄付額投票は null */
 	speedrun: number | null;
-	/** 選択肢のときは親の入札の id */
+	/** 選択肢のときは親の寄付額投票の id */
 	parent: number | null;
 	state: "OPENED" | "CLOSED" | string;
 	goal: number | null;
