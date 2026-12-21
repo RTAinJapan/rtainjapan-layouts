@@ -153,7 +153,7 @@ export const tracker = async (nodecg: NodeCG) => {
 						runDuration: run.run_time,
 						setupDuration: run.setup_time,
 						camera: true,
-						// 走者はランの中にそのまま入っている
+						// 走者は RTA の中にそのまま入っている
 						runners: run.runners.map((runner) => ({
 							pk: runner.id,
 							name: runner.name,
@@ -184,8 +184,8 @@ export const tracker = async (nodecg: NodeCG) => {
 
 	const updateBids = async () => {
 		try {
-			// v2 では親の入札・選択肢・チャレンジが 1 つの一覧で返る。
-			// ランの名前と順番は入っていないので、ランの一覧と突き合わせる
+			// v2 では親の寄付額投票・選択肢・寄付額チャレンジが 1 つの一覧で返る。
+			// RTA の名前と順番は入っていないので、RTA の一覧と突き合わせる
 			const [allBids, runs] = await Promise.all([
 				requestList<TrackerBid>("bids/"),
 				requestList<TrackerRun>("runs/"),
