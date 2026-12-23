@@ -15,7 +15,7 @@
 			"description": "1 カウントあたりの秒数 (日時からの概算に使う)",
 			"exclusiveMinimum": true,
 			"minimum": 0,
-			"default": 25
+			"default": 40
 		},
 		"tolerance": {
 			"type": "integer",
@@ -32,7 +32,7 @@
 			"type": "array",
 			"description": "カウントタイミング (動画の再生位置、秒)。全動画で共通",
 			"items": {"type": "number"},
-			"default": []
+			"default": [17]
 		},
 		"locked": {
 			"type": "boolean",
