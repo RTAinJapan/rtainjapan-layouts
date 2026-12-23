@@ -75,7 +75,7 @@ export type TrackerBid = {
 export type TrackerDonation = {
 	type: "donation";
 	id: number;
-	/** 匿名のときは "(Anonymous)" */
+	/** 匿名のときは "(匿名)" */
 	donor_name: string;
 	amount: number;
 	/** 承認済みのコメントのときだけ入る */
@@ -85,4 +85,4 @@ export type TrackerDonation = {
 };
 
 /** 匿名の寄付の donor_name */
-export const ANONYMOUS_DONOR = "(Anonymous)";
+export const ANONYMOUS_DONOR = "(匿名)";

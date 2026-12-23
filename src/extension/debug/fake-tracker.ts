@@ -599,10 +599,7 @@ const toV2 = {
 	donation: (d: Row) => ({
 		type: "donation",
 		id: d.pk,
-		donor_name:
-			d.fields["donor__public"] === "(匿名)"
-				? "(Anonymous)"
-				: d.fields["donor__public"],
+		donor_name: d.fields["donor__public"],
 		amount: num(d.fields["amount"]),
 		...(d.fields["commentstate"] === "APPROVED"
 			? {comment: d.fields["comment"]}
