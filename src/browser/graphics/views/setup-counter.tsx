@@ -47,23 +47,27 @@ const STORAGE_KEY = "rtainjapan-layouts:setup-counter";
 // この時間 動画のフレームが進まなければ、再生が止まっているとみなして概算値に追従する
 const STALL_MS = 2000;
 const TICK_MS = 500;
-// カウンターの見た目。位置・サイズ・色・フォント・縁取りはここだけで変える。
+// カウンターの見た目。位置・サイズ・傾き・色・フォントはここだけで変える。
 // 位置はページ左上基準。背景動画は 1920x1080 のまま上端に合わせて置き、下 50px (オムニバーの下) は切る。
 const COUNTER_STYLE: CSSProperties = {
 	position: "absolute",
-	left: "1555px",
-	top: "770px",
-	width: "160px",
-	textAlign: "center",
+	// 回転前のボックス。この中で数字を縦横中央に置き、ボックスの中心を軸に回転する
+	left: "1679px",
+	top: "524px",
+	width: "130px",
+	height: "60px",
+	display: "grid",
+	placeContent: "center",
+	transform: "rotate(6deg)",
 	lineHeight: 1,
 	whiteSpace: "nowrap",
-	fontVariantNumeric: "tabular-nums",
-	fontFamily: "'Chivo', sans-serif",
+	fontFamily: "'Gaegu', sans-serif",
 	fontWeight: 700,
-	fontSize: "44px",
-	color: "#4a1f1f",
-	// 縁取り (例: "2px #ffffff")。0 で縁取りなし
-	WebkitTextStroke: "0",
+	fontSize: "46px",
+	letterSpacing: "-0.05em",
+	// 末尾の文字にも付く字間の分だけ右に寄るのを打ち消す (letterSpacing と同じ値にする)
+	textIndent: "-0.05em",
+	color: "#5c2833",
 };
 
 type Saved = {value: number; fingerprint: string};
@@ -510,6 +514,8 @@ const App = () => {
 					}}
 				/>
 			)}
+			{/* 寄付・ファンアートの表示と重なる位置なので、それらより下に置く */}
+			{value !== null && <div style={COUNTER_STYLE}>{value}</div>}
 			<GradientOverlay></GradientOverlay>
 			<EventLogo
 				style={{position: "absolute", left: "15px", top: "15px"}}
@@ -518,7 +524,6 @@ const App = () => {
 			<Camera></Camera>
 			<Music></Music>
 			<PopupContainer></PopupContainer>
-			{value !== null && <div style={COUNTER_STYLE}>{value}</div>}
 		</div>
 	);
 };
