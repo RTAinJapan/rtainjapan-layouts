@@ -7,23 +7,36 @@
 		"state": {
 			"type": "string",
 			"enum": ["unconfigured", "connecting", "receiving"],
-			"description": "unconfigured: no IP set / connecting: subscribing but no meter packets yet / receiving: meter packets arriving",
+			"description": "unconfigured: no IP set / connecting: IP set but not receiving meters (see connected and micCount for why) / receiving: connected, mics assigned and meter packets arriving",
 			"default": "unconfigured"
 		},
 		"lastReceivedAt": {
 			"type": ["number", "null"],
-			"description": "Epoch ms of the last meter packet, or null if never",
+			"description": "Epoch ms of the last meter packet for the current connection and mic assignment, or null if none",
 			"default": null
 		},
 		"address": {
 			"type": "string",
 			"description": "Address currently being used",
 			"default": ""
+		},
+		"connected": {
+			"type": "boolean",
+			"description": "true while the TCP connection is up and the WING has answered (OSC reply or meter packet) within the last 5 seconds. Independent of mic assignment",
+			"default": false
+		},
+		"micCount": {
+			"type": "integer",
+			"description": "Number of distinct mic strips being monitored (current runners and commentators, games not included)",
+			"minimum": 0,
+			"default": 0
 		}
 	},
 	"default": {
 		"state": "unconfigured",
 		"lastReceivedAt": null,
-		"address": ""
+		"address": "",
+		"connected": false,
+		"micCount": 0
 	}
 }
