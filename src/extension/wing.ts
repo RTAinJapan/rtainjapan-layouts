@@ -38,7 +38,7 @@ import {
  * 割り当てるストリップは `ch/25` (チャンネル) か `aux/1` (リモートのゲーム音などを
  * まとめた aux)。どちらもメーターと `$mute` / `$fdr` を同じ形で読める (実機で確認)。
  *   - audio-active     : runners/commentators/games の ON/OFF (nameplate が購読)
- *   - audio-status     : 接続状態
+ *   - audio-status     : 接続状態と、マイクのメーターの受信状態 (updateStatus 参照)
  *
  * audio-assignment の「次へ」繰り上げは schedule.ts の seekToNextRun() が行う。
  * wing.ts は audio-assignment.current を真として subscribe を張り替えるだけ。
@@ -63,6 +63,8 @@ import {
  *     => マイク音量判定には input L/R ([0]/[1]) を使う。
  *     gate / dyn gain は 1/256 step で 1.0 (256) = 20 dB ゲインリダクション。
  *   - メーターは 5 秒でタイムアウト。維持には定期 renew (本実装 3 秒周期) が必要。
+ *   - TCP は、WING が 10 秒間何も受信しないと切断される。メーターを要求しない間も
+ *     何か送り続ける必要がある (buildKeepAlive 参照)。
  *
  * ◆ OSC (UDP 2223)
  *   - 値は [文字列, 正規化 float(0..1), 実値] の 3 引数で返る。
@@ -122,6 +124,9 @@ const buildRenew = (reqId: number): Buffer =>
 		reqIdBytes(reqId),
 	]);
 
+// TCP の維持: df d3 だけ。メーターの要求は延長しない
+const buildKeepAlive = (): Buffer => META.channelSwitch3();
+
 // メーターパケット parse。channel / aux は 1 本あたり 8 値。
 //   uint32 report_id (BE) + int16[8 × N] (BE)、dBFS = value / 256
 // 戻り値のキーは `ch/1` のようなストリップ
@@ -147,6 +152,13 @@ const parseMeterPacket = (
 
 const REQ_ID = 2;
 
+// WING の応答を確かめる問い合わせ (OSC `/?`) の間隔
+const PING_INTERVAL_MS = 2000;
+// WING からの応答・メーターがこの時間途絶えたら、届いていないとみなす
+const RECEIVE_TIMEOUT_MS = 5000;
+// 割り当てを変えた直後に届く、変更前の要求のメーターを受信状態に数えない時間
+const STALE_METER_MS = 100;
+
 export const wing = (nodecg: NodeCG) => {
 	const log = new nodecg.Logger("wing");
 
@@ -161,26 +173,16 @@ export const wing = (nodecg: NodeCG) => {
 	// 実行時状態 (active/status) は前回値が残ると誤表示の元なのでクリア。
 	// 設定 (config/assignment) は永続値を維持する。
 	audioActiveRep.value = {runners: [], commentators: [], games: []};
-	statusRep.value = {state: "unconfigured", address: "", lastReceivedAt: null};
-
-	let lastMeterRecv = 0;
-
-	const setStatus = (
-		state: "unconfigured" | "connecting" | "receiving",
-		address: string,
-	) => {
-		const cur = statusRep.value;
-		const lastReceivedAt = lastMeterRecv > 0 ? lastMeterRecv : null;
-		if (
-			cur &&
-			cur.state === state &&
-			cur.address === address &&
-			cur.lastReceivedAt === lastReceivedAt
-		) {
-			return;
-		}
-		statusRep.value = {state, address, lastReceivedAt};
+	statusRep.value = {
+		state: "unconfigured",
+		address: "",
+		lastReceivedAt: null,
+		connected: false,
+		micCount: 0,
 	};
+
+	// audio-active のマイク判定用。表示用の時刻 (lastReplyAt / micMeterAt) とは分ける
+	let lastMeterRecv = 0;
 
 	// ---- 判定用ステート ----
 	type MicKind = "runners" | "commentators";
@@ -292,12 +294,19 @@ export const wing = (nodecg: NodeCG) => {
 	let reconnectDelay = 1000;
 	let currentKey = "";
 	let generation = 0; // 接続世代。張り直し後の旧コールバックを無視するため
+	let pingTimer: NodeJS.Timeout | null = null;
 
 	const clearTimers = () => {
-		for (const t of [renewTimer, watchdog, reconnectTimer, oscPollTimer]) {
+		for (const t of [
+			renewTimer,
+			watchdog,
+			reconnectTimer,
+			oscPollTimer,
+			pingTimer,
+		]) {
 			if (t) clearInterval(t as NodeJS.Timeout);
 		}
-		renewTimer = watchdog = reconnectTimer = oscPollTimer = null;
+		renewTimer = watchdog = reconnectTimer = oscPollTimer = pingTimer = null;
 	};
 
 	const teardown = () => {
@@ -331,14 +340,82 @@ export const wing = (nodecg: NodeCG) => {
 		};
 	};
 
+	// ---- audio-status ----
+	let lastReplyAt = 0; // 今の接続で、WING から OSC の応答かメーターを最後に受けた時刻
+	let micMeterAt = 0; // 今の接続・今の割り当てで、メーターを最後に受けた時刻
+	let ignoreMetersUntil = 0; // これより前に届いたメーターは micMeterAt に数えない
+
+	const resetReceived = () => {
+		lastReplyAt = 0;
+		micMeterAt = 0;
+	};
+
+	// 接続とマイクの状態を今の値から求め直す。
+	// - 接続は TCP の確立だけでは判定しない。ケーブル抜けなどでは切断がすぐに
+	//   検知されないため、WING から最近応答があったことも条件にする
+	// - マイクの割り当ての有無は、メーターの到着ではなく本数 (micCount) で表す。
+	//   割り当てを空にした後も、以前の要求のメーターがしばらく届くため
+	const updateStatus = () => {
+		const now = Date.now();
+		const {address} = cfgPorts();
+		const micCount = micStrips().length;
+		const connected =
+			address !== "" &&
+			tcp?.readyState === "open" &&
+			now - lastReplyAt <= RECEIVE_TIMEOUT_MS;
+		const receiving =
+			connected && micCount > 0 && now - micMeterAt <= RECEIVE_TIMEOUT_MS;
+		const next = {
+			state: !address
+				? ("unconfigured" as const)
+				: receiving
+					? ("receiving" as const)
+					: ("connecting" as const),
+			address,
+			lastReceivedAt: micMeterAt > 0 ? micMeterAt : null,
+			connected,
+			micCount,
+		};
+		const cur = statusRep.value;
+		if (
+			cur &&
+			cur.state === next.state &&
+			cur.address === next.address &&
+			cur.lastReceivedAt === next.lastReceivedAt &&
+			cur.connected === next.connected &&
+			cur.micCount === next.micCount
+		) {
+			return;
+		}
+		statusRep.value = next;
+	};
+
+	// --- OSC: WING が応答するか確かめる。`/?` には `/*` で卓の情報が返る ---
+	const sendPing = () => {
+		const {address, oscPort} = cfgPorts();
+		if (!address) return;
+		oscUdp?.send(oscRead("/?"), oscPort, address, (err) => {
+			if (err) log.debug(`OSC ping failed: ${err.message}`);
+		});
+	};
+
+	const writeSubscribe = (sock: net.Socket) => {
+		sock.write(buildDeclarePort(cfgPorts().meterRecvPort));
+		sock.write(buildSubscribe(REQ_ID, subscribedStrips));
+	};
+
 	// --- メーター subscribe (TCP) を現在の assignment に合わせて張り直す ---
 	const sendMeterSubscribe = () => {
 		if (!tcp || tcp.destroyed) return;
 		subscribedStrips = micStrips();
-		const {meterRecvPort} = cfgPorts();
+		// 空の要求は renew と同じバイト列になり、以前の要求を延長してしまう。
+		// 送らずに、以前の要求がタイムアウトするのを待つ
+		if (subscribedStrips.length === 0) {
+			log.info("No mics assigned; not subscribing to meters");
+			return;
+		}
 		try {
-			tcp.write(buildDeclarePort(meterRecvPort));
-			tcp.write(buildSubscribe(REQ_ID, subscribedStrips));
+			writeSubscribe(tcp);
 			log.info(
 				`Subscribed to meters for [${subscribedStrips.map(stripId).join(", ")}]`,
 			);
@@ -404,28 +481,38 @@ export const wing = (nodecg: NodeCG) => {
 
 	const connect = () => {
 		teardown();
+		resetReceived();
 		const {address, tcpPort, meterRecvPort} = cfgPorts();
 		if (!address) {
 			lastMeterRecv = 0;
-			setStatus("unconfigured", "");
+			updateStatus();
 			log.info("WING address not set; waiting for dashboard input.");
 			return;
 		}
 
 		const gen = ++generation;
 		const alive = () => gen === generation;
-		setStatus("connecting", address);
+		updateStatus();
 
 		// --- メーター UDP サーバ ---
 		const mu = dgram.createSocket("udp4");
 		meterUdp = mu;
-		mu.on("message", (msg) => {
+		mu.on("message", (msg, rinfo) => {
 			if (!alive()) return;
 			const parsed = parseMeterPacket(msg, REQ_ID, subscribedStrips);
 			if (!parsed) return;
-			lastMeterRecv = Date.now();
+			const now = Date.now();
+			lastMeterRecv = now;
 			Object.assign(meterState, parsed);
-			setStatus("receiving", address);
+			// 接続先を変えた直後は、変更前の WING のメーターが同じポートに届くことがある。
+			// 今つないでいる相手からのものだけを受信状態に数える
+			if (rinfo.address === tcp?.remoteAddress) {
+				lastReplyAt = now;
+				if (subscribedStrips.length > 0 && now >= ignoreMetersUntil) {
+					micMeterAt = now;
+				}
+				updateStatus();
+			}
 			recomputeActive();
 		});
 		mu.on("error", (err) => log.warn(`meter UDP error: ${err.message}`));
@@ -439,11 +526,16 @@ export const wing = (nodecg: NodeCG) => {
 		ou.on("message", (msg) => {
 			if (!alive()) return;
 			const m = parseOsc(msg);
-			if (m) handleOscMessage(m);
+			if (!m) return;
+			// このソケットは接続ごとに作り直すので、届くのは今の接続先の応答だけ
+			lastReplyAt = Date.now();
+			updateStatus();
+			handleOscMessage(m);
 		});
 		ou.on("error", (err) => log.warn(`OSC UDP error: ${err.message}`));
 		ou.bind(0, () => {
 			if (!alive()) return;
+			sendPing();
 			oscReadGameState();
 			log.info("OSC polling active");
 		});
@@ -453,11 +545,21 @@ export const wing = (nodecg: NodeCG) => {
 			if (!alive()) return;
 			reconnectDelay = 1000;
 			sendMeterSubscribe();
+			updateStatus();
 			// renew: meter は 5s timeout なので 3s 周期
 			renewTimer = setInterval(() => {
 				if (alive() && tcp && !tcp.destroyed) {
 					try {
-						tcp.write(buildRenew(REQ_ID));
+						if (subscribedStrips.length === 0) {
+							// renew せず、TCP が切られないための送信だけを行う
+							tcp.write(buildKeepAlive());
+						} else if (Date.now() - micMeterAt > RECEIVE_TIMEOUT_MS) {
+							// 通信が一時的に途絶えて要求がタイムアウトしていると、
+							// renew では復活しないので、要求全体を送り直す
+							writeSubscribe(tcp);
+						} else {
+							tcp.write(buildRenew(REQ_ID));
+						}
 					} catch {
 						/* noop */
 					}
@@ -465,6 +567,8 @@ export const wing = (nodecg: NodeCG) => {
 			}, 3000);
 		});
 		tcp = sock;
+		// 受信データは使わないが、読み捨てないと溜まったデータの後ろの切断に気付けない
+		sock.resume();
 
 		sock.on("error", (err) => {
 			if (alive()) log.warn(`TCP error: ${err.message}`);
@@ -478,10 +582,17 @@ export const wing = (nodecg: NodeCG) => {
 		// --- OSC poll: ゲーム音の main/mute/fdr を 500ms 毎に読み直して
 		//     on-air を最新化する (イベント購読 /*S は使わない。ヘッダ参照) ---
 		oscPollTimer = setInterval(() => {
-			if (alive()) oscReadGameState();
+			if (!alive()) return;
+			oscReadGameState();
+			// 応答やメーターが途絶えたことを反映する
+			updateStatus();
 		}, 500);
 
-		// --- watchdog: メーターが 5s 途絶えたら connecting に戻し表示クリア ---
+		pingTimer = setInterval(() => {
+			if (alive()) sendPing();
+		}, PING_INTERVAL_MS);
+
+		// --- watchdog: メーターが 5s 途絶えたらマイクの発光を消す ---
 		watchdog = setInterval(() => {
 			if (!alive()) return;
 			if (lastMeterRecv > 0 && Date.now() - lastMeterRecv > 5000) {
@@ -489,7 +600,6 @@ export const wing = (nodecg: NodeCG) => {
 					micOn[k] = Array(currentAssignment()[k].length).fill(false);
 				}
 				recomputeActive();
-				setStatus("connecting", address);
 			}
 		}, 2000);
 	};
@@ -501,6 +611,8 @@ export const wing = (nodecg: NodeCG) => {
 			tcp.destroy();
 			tcp = null;
 		}
+		resetReceived();
+		updateStatus();
 		const delay = reconnectDelay;
 		reconnectDelay = Math.min(reconnectDelay * 2, 16000);
 		reconnectTimer = setTimeout(
@@ -510,13 +622,24 @@ export const wing = (nodecg: NodeCG) => {
 	};
 
 	// ---- assignment 変更で subscribe を張り替え ----
+	const micKey = () => micStrips().map(stripId).join(",");
+	let currentMicKey = micKey();
 	assignmentRep.on("change", () => {
+		// 監視するマイクが変わったら、以前の割り当ての受信時刻を引き継がない。
+		// next やゲーム音だけの変更では、受信中の表示を途切れさせない
+		const key = micKey();
+		if (key !== currentMicKey) {
+			currentMicKey = key;
+			micMeterAt = 0;
+			ignoreMetersUntil = Date.now() + STALE_METER_MS;
+		}
 		// 監視するストリップが変わったら meter subscribe と OSC read を更新
 		for (const k of micKinds) {
 			micOn[k] = Array(currentAssignment()[k].length).fill(false);
 			lastOver[k] = Array(currentAssignment()[k].length).fill(0);
 		}
 		sendMeterSubscribe();
+		updateStatus();
 		oscReadGameState();
 		recomputeActive();
 	});

@@ -223,6 +223,49 @@ const inputStyle = (invalid: boolean): React.CSSProperties => ({
 	...(invalid ? {outline: "2px solid #ef4444", outlineOffset: -1} : {}),
 });
 
+const STATUS_COLOR = {
+	green: "#22c55e",
+	yellow: "#f59e0b",
+	red: "#ef4444",
+	gray: "#9ca3af",
+};
+
+type StatusItem = {
+	color: string;
+	label: string;
+	detail?: string;
+	// 直すために何をすればよいかの案内
+	hint?: string;
+};
+
+const StatusRow = ({title, item}: {title: string; item: StatusItem}) => (
+	<div>
+		<div style={{display: "flex", alignItems: "center", gap: 8}}>
+			<span style={{width: 40, flexShrink: 0, opacity: 0.7}}>{title}</span>
+			<span
+				style={{
+					width: 10,
+					height: 10,
+					borderRadius: "50%",
+					background: item.color,
+					boxShadow:
+						item.color === STATUS_COLOR.green
+							? `0 0 6px ${item.color}`
+							: "none",
+					flexShrink: 0,
+				}}
+			/>
+			<span style={{color: item.color}}>{item.label}</span>
+			{item.detail && <span style={{opacity: 0.6}}>{item.detail}</span>}
+		</div>
+		{item.hint && (
+			<div style={{marginLeft: 66, marginTop: 2, opacity: 0.8}}>
+				{item.hint}
+			</div>
+		)}
+	</div>
+);
+
 const ConnectionSettings = ({
 	value,
 	edit,
@@ -232,6 +275,8 @@ const ConnectionSettings = ({
 	edit: boolean;
 	onPatch: (patch: Partial<AudioConfig>) => void;
 }) => {
+	// 保存済みの受信ポート。value は編集中だと未確定の値なので、案内には使わない
+	const meterRecvPort = useReplicant("audio-config")?.meterRecvPort ?? 14135;
 	const status = useReplicant("audio-status");
 
 	// 「最終受信から何秒」を動かすため1秒ごとに再描画
@@ -243,14 +288,53 @@ const ConnectionSettings = ({
 
 	const state = status?.state ?? "unconfigured";
 	const lastAt = status?.lastReceivedAt ?? null;
-	const sinceSec = lastAt != null ? Math.floor((now - lastAt) / 1000) : null;
+	// now は 1 秒ごとにしか進まないので、lastAt のほうが新しいことがある
+	const sinceSec =
+		lastAt != null ? Math.max(0, Math.floor((now - lastAt) / 1000)) : null;
 
-	const indicator =
-		state === "receiving"
-			? {color: "#22c55e", label: "疎通OK（メーター受信中）"}
-			: state === "connecting"
-				? {color: "#f59e0b", label: "接続待ち（応答なし）"}
-				: {color: "#9ca3af", label: "未設定"};
+	const connected = status?.connected ?? false;
+	const micCount = status?.micCount ?? 0;
+
+	// WING と通信できているか。マイクの割り当てとは関係なく決まる
+	const connection: StatusItem =
+		state === "unconfigured"
+			? {color: STATUS_COLOR.gray, label: "未設定"}
+			: connected
+				? {color: STATUS_COLOR.green, label: "接続OK"}
+				: {
+						color: STATUS_COLOR.red,
+						label: "接続できません",
+						detail: "WING から応答がありません",
+					};
+
+	// 現在のゲームの走者・解説のマイク。ゲーム音は含めない
+	const mic: StatusItem = !connected
+		? {
+				color: STATUS_COLOR.gray,
+				label: micCount > 0 ? `割り当てあり（${micCount}本）` : "割り当てなし",
+				detail: "受信状態 —",
+			}
+		: micCount === 0
+			? {
+					color: STATUS_COLOR.yellow,
+					label: "未割り当て",
+					hint: "「編集：現在のゲーム」で卓を選んでください",
+				}
+			: state === "receiving"
+				? {
+						color: STATUS_COLOR.green,
+						label: `受信中（${micCount}本）`,
+						detail: `最終受信 ${sinceSec ? `${sinceSec}秒前` : "たった今"}`,
+					}
+				: {
+						color: STATUS_COLOR.red,
+						label: `メーター未着（${micCount}本）`,
+						detail:
+							sinceSec != null
+								? `最終受信 ${sinceSec}秒前`
+								: "まだ一度も受信していません",
+						hint: `Windows ファイアウォールで UDP ${meterRecvPort} の受信が塞がれていないか確認してください`,
+					};
 
 	const numInput = (
 		label: string,
@@ -359,32 +443,12 @@ const ConnectionSettings = ({
 				style={{
 					gridColumn: "1 / 4",
 					fontSize: 12,
-					display: "flex",
-					alignItems: "center",
-					gap: 8,
+					display: "grid",
+					gap: 6,
 				}}
 			>
-				<span
-					style={{
-						width: 10,
-						height: 10,
-						borderRadius: "50%",
-						background: indicator.color,
-						boxShadow:
-							state === "receiving" ? `0 0 6px ${indicator.color}` : "none",
-						display: "inline-block",
-						flexShrink: 0,
-					}}
-				/>
-				<span style={{color: indicator.color}}>{indicator.label}</span>
-				{state !== "unconfigured" && sinceSec != null && (
-					<span style={{opacity: 0.6}}>
-						最終受信 {sinceSec === 0 ? "たった今" : `${sinceSec}秒前`}
-					</span>
-				)}
-				{state === "connecting" && lastAt == null && (
-					<span style={{opacity: 0.6}}>まだ一度も受信していません</span>
-				)}
+				<StatusRow title='接続' item={connection} />
+				<StatusRow title='マイク' item={mic} />
 			</div>
 		</div>
 	);

@@ -175,6 +175,8 @@ type MeterItem = {type: number; index: number};
 type MeterRequest = {items: MeterItem[]; expiresAt: number};
 
 const METER_TIMEOUT_MS = 5000;
+// 実機は、この時間何も受信しなかった TCP 接続を切る
+const TCP_IDLE_TIMEOUT_MS = 10000;
 
 type Client = {
 	sock: net.Socket;
@@ -344,6 +346,10 @@ const tcpServer = net.createServer((sock) => {
 	sock.on("data", (chunk) =>
 		handleTcpData(c, typeof chunk === "string" ? Buffer.from(chunk) : chunk),
 	);
+	sock.setTimeout(TCP_IDLE_TIMEOUT_MS, () => {
+		log(`${c.name}: no data for ${TCP_IDLE_TIMEOUT_MS / 1000}s; closing`);
+		sock.destroy();
+	});
 	sock.on("error", (err) => log(`${c.name}: TCP error: ${err.message}`));
 	sock.on("close", () => {
 		clients.delete(c);
@@ -447,7 +453,8 @@ const firstNumber = (args: OscArg[]): number | undefined => {
 // 問い合わせ (引数なし) なら応答を、設定 (引数あり) なら値を変えて応答を返す
 const handleOsc = (m: OscIn): Buffer | null => {
 	if (m.addr === "/?" || m.addr === "/%3F") {
-		return encodeOsc("/?", [
+		// 実機と同じく、応答のアドレスは /*
+		return encodeOsc("/*", [
 			["s", "WING,127.0.0.1,FAKE-WING,ngc-full,FAKE00000000,2.0-fake"],
 		]);
 	}
