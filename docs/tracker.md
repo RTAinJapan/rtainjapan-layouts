@@ -23,6 +23,21 @@ tracker の API v2 (`/api/v2/`) を使う。v1 (`/search`) は tracker 側で廃
 
 tracker に書き込むことはない。設定は bundle config の `tracker` (`domain`、`event`、`secure`、`websocket`)。
 
+## WebSocket の接続状況 (`tracker-websocket-status`)
+
+ダッシュボードの「寄付tracker 接続状況」パネルに、寄付の通知を受ける WebSocket の状態を表示する。10 秒ごとの API の読み込みが成功しているかどうかは含まない。
+
+| 表示         | `state`        | 条件                                                                     |
+| ------------ | -------------- | ------------------------------------------------------------------------ |
+| 未設定 (灰)  | `unconfigured` | bundle config の `tracker` か `tracker.websocket` がない。接続は行わない |
+| 接続中… (黄) | `connecting`   | 起動後、最初の接続を試みている                                           |
+| 接続OK (緑)  | `connected`    | 接続が確立している                                                       |
+| 切断 (赤)    | `disconnected` | 切断されたか、接続できなかった。つながるまで 10 秒ごとに再接続する       |
+
+- 切断のときは、理由 (`error`) と切れてからの時間 (`since`) も出す
+- ケーブル抜けなどでは切断がすぐに検知されないため、接続中は 15 秒ごとに ping を送り、次の ping までに応答がなければ切断する。検知までは最大 30 秒かかる
+- `lastMessageAt` は、起動後に寄付の通知を最後に受けた時刻
+
 ## 疑似サーバー (`src/extension/debug/fake-tracker.ts`)
 
 tracker なしで、または寄付が始まる前に `tracker.ts` を動かして確かめるための疑似 tracker。`fake-wing.ts` や `fake-obs.ts` と同じく、単体で起動する開発用スクリプト (ビルドには含まれない)。依存パッケージを使わないので、Node.js 23.6 以降なら `node` で直接も起動できる。

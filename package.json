@@ -172,6 +172,14 @@
 				"workspace": "2-misc"
 			},
 			{
+				"name": "tracker-websocket",
+				"title": "寄付tracker 接続状況",
+				"file": "tracker-websocket.html",
+				"width": 4,
+				"headerColor": "#00BEBE",
+				"workspace": "2-misc"
+			},
+			{
 				"name": "announcements",
 				"title": "お知らせ",
 				"file": "announcements.html",

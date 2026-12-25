@@ -17,6 +17,11 @@ import {
 // tracker の API v2 は 1 ページ最大 500 件
 const PAGE_LIMIT = 500;
 
+const WS_RECONNECT_MS = 10 * 1000;
+const WS_HANDSHAKE_TIMEOUT_MS = 10 * 1000;
+// この間隔で ping を送り、次の ping までに応答がなければ切断とみなす
+const WS_PING_INTERVAL_MS = 15 * 1000;
+
 let eventName: string | null = null;
 
 export const getEventName = () => {
@@ -29,6 +34,16 @@ export const tracker = async (nodecg: NodeCG) => {
 	const log = new nodecg.Logger("tracker");
 	const trackerConfig = nodecg.bundleConfig.tracker;
 	const {googleApiKey, commentatorSheet} = nodecg.bundleConfig;
+
+	// 前回の起動時の値が残っているので、起動のたびに初期化する
+	const wsStatusRep = nodecg.Replicant("tracker-websocket-status");
+	wsStatusRep.value = {
+		state: "unconfigured",
+		url: "",
+		since: Date.now(),
+		lastMessageAt: null,
+		error: null,
+	};
 
 	if (!trackerConfig) {
 		log.warn("tracker is not configured in the bundle config");
@@ -305,7 +320,38 @@ export const tracker = async (nodecg: NodeCG) => {
 			`${schema}://${trackerConfig.domain}`,
 		);
 		log.warn("connecting websocket", url.href);
-		const ws = new WebSocket(url.href, {origin: url.href});
+
+		const setStatus = (
+			state: "connecting" | "connected" | "disconnected",
+			error: string | null = null,
+		) => {
+			const prev = wsStatusRep.value;
+			wsStatusRep.value = {
+				state,
+				url: url.href,
+				// 再接続に失敗し続けている間は、最初に切れた時刻を残す
+				since: prev?.state === state ? prev.since : Date.now(),
+				lastMessageAt: prev?.lastMessageAt ?? null,
+				error,
+			};
+		};
+		// 再接続のときは、つながるまで disconnected のままにする
+		if (wsStatusRep.value?.state !== "disconnected") {
+			setStatus("connecting");
+		}
+
+		const ws = new WebSocket(url.href, {
+			origin: url.href,
+			handshakeTimeout: WS_HANDSHAKE_TIMEOUT_MS,
+		});
+		let errorMessage: string | null = null;
+
+		// ケーブル抜けなどでは close がすぐに来ないため、ping の応答で確かめる
+		let pingTimer: NodeJS.Timeout | undefined;
+		let answered = true;
+		ws.on("pong", () => {
+			answered = true;
+		});
 
 		ws.addEventListener("message", ({data}) => {
 			try {
@@ -317,19 +363,38 @@ export const tracker = async (nodecg: NodeCG) => {
 					total: parseInt(total),
 				});
 				donationTotalRep.value = parseInt(total);
+				if (wsStatusRep.value) {
+					wsStatusRep.value.lastMessageAt = Date.now();
+				}
 			} catch (error) {
 				log.error(error);
 			}
 		});
 		ws.addEventListener("close", ({wasClean, code, reason}) => {
 			log.error("websocket closed:", {wasClean, code, reason});
-			setTimeout(connectWebSocket, 10 * 1000);
+			clearInterval(pingTimer);
+			setStatus(
+				"disconnected",
+				errorMessage ?? `切断されました (コード ${code})`,
+			);
+			setTimeout(connectWebSocket, WS_RECONNECT_MS);
 		});
 		ws.addEventListener("error", ({type, message}) => {
 			log.error("websocket error:", {type, message});
+			errorMessage = message;
 		});
 		ws.addEventListener("open", () => {
 			log.warn("websocket opened");
+			setStatus("connected");
+			pingTimer = setInterval(() => {
+				if (!answered) {
+					errorMessage = "tracker から応答がありません";
+					ws.terminate();
+					return;
+				}
+				answered = false;
+				ws.ping();
+			}, WS_PING_INTERVAL_MS);
 		});
 	};
 

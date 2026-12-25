@@ -36,6 +36,7 @@ import {Ending} from "./generated/ending";
 import {SetupCounter} from "./generated/setup-counter";
 import {SceneSwitch} from "./generated/scene-switch";
 import {ObsTransitionDurations} from "./generated/obs-transition-durations";
+import {TrackerWebsocketStatus} from "./generated/tracker-websocket-status";
 
 type Run = NonNullable<CurrentRun>;
 type Runner = Run["runners"][number];
@@ -100,6 +101,7 @@ type ReplicantMap = {
 	"setup-counter": SetupCounter;
 	"scene-switch": SceneSwitch;
 	"obs-transition-durations": ObsTransitionDurations;
+	"tracker-websocket-status": TrackerWebsocketStatus;
 	"assets:setup-background-video": Assets[];
 };
 
