@@ -3,6 +3,7 @@ import "../styles/global";
 import {createTheme, ThemeProvider, styled} from "@mui/material/styles";
 import CssBaseline from "@mui/material/CssBaseline";
 import {Checklist} from "../components/checklist";
+import {SceneSwitch} from "../components/scene-switch";
 import {Schedule} from "../components/schedule";
 import {Timekeeper} from "../components/timekeeper";
 import {render} from "../../render";
@@ -14,7 +15,8 @@ const Container = styled("div")({
 	padding: "16px",
 	boxSizing: "border-box",
 	display: "grid",
-	gridTemplateColumns: "repeat(2, 1fr)",
+	// 右端はシーン切替。ボタンが並ぶだけなので幅を固定し、残りを左の 2 列で分ける
+	gridTemplateColumns: "repeat(2, minmax(0, 1fr)) 360px",
 	gridGap: "20px",
 });
 
@@ -47,6 +49,9 @@ const App = () => (
 			</LeftColumn>
 			<Column>
 				<Schedule />
+			</Column>
+			<Column>
+				<SceneSwitch />
 			</Column>
 		</Container>
 	</ThemeProvider>
