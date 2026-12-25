@@ -345,7 +345,6 @@ export const dashboardPanels: Array<{
 	{name: "credit-control", id: "credit-control", hash: "workspace/2-misc"},
 	{name: "donations", id: "donations", hash: "workspace/3-reactions"},
 	{name: "twitter", id: "twitter", hash: "workspace/3-reactions"},
-	{name: "scene-switch", id: "scene-switch", hash: "workspace/2-misc"},
 	{
 		name: "tracker-websocket",
 		id: "tracker-websocket",

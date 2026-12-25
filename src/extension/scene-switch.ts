@@ -297,7 +297,7 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 	// 動画へ切り替える前の BGM の位置 (dB)。動画から戻るときは、既定値ではなくここへ戻す。
 	// 読めなかったときや、もともと下がっていたときは null (既定値へ戻す)
 	let musicBeforeVideo: number | null = null;
-	// このパネルから再生した動画が終わるのを待っているか。終わったら自動でセットアップへ戻す
+	// ダッシュボードから再生した動画が終わるのを待っているか。終わったら自動でセットアップへ戻す
 	let awaitingVideoEnd = false;
 	// 幕間動画から戻るためにセットアップのシーンへ付けた上書きと、それを付けた切替の番号。
 	// 付けていなければ null
@@ -563,7 +563,7 @@ export const sceneSwitch = (nodecg: NodeCG, obs: ObsController | null) => {
 		});
 	};
 
-	// このパネルから再生した動画が最後まで流れたら、セットアップへ戻す。
+	// ダッシュボードから再生した動画が最後まで流れたら、セットアップへ戻す。
 	// 途中で止めたり、人が別の切替を始めたりしたときは何もしない
 	videoRep.on("change", (video) => {
 		if (!awaitingVideoEnd || !video) return;

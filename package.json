@@ -156,14 +156,6 @@
 				"workspace": "3-reactions"
 			},
 			{
-				"name": "scene-switch",
-				"title": "シーン切替",
-				"file": "scene-switch.html",
-				"width": 4,
-				"headerColor": "#00BEBE",
-				"workspace": "2-misc"
-			},
-			{
 				"name": "wing-audio",
 				"title": "WING連携",
 				"file": "wing-audio.html",
