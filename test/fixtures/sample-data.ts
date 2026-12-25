@@ -313,6 +313,13 @@ export const fixtures: Record<string, unknown> = {
 		recordTime: 0,
 	},
 	"obs-current-scene": "Setup",
+	"tracker-websocket-status": {
+		state: "connected",
+		url: "wss://tracker.example.com/ws/donations/",
+		since: Date.now(),
+		lastMessageAt: null,
+		error: null,
+	},
 	tweets: [],
 	"tweets-temp": [],
 	"tweets-temp-images": [],
@@ -339,6 +346,11 @@ export const dashboardPanels: Array<{
 	{name: "donations", id: "donations", hash: "workspace/3-reactions"},
 	{name: "twitter", id: "twitter", hash: "workspace/3-reactions"},
 	{name: "scene-switch", id: "scene-switch", hash: "workspace/2-misc"},
+	{
+		name: "tracker-websocket",
+		id: "tracker-websocket",
+		hash: "workspace/2-misc",
+	},
 	{name: "announcements", id: "announcements", hash: "workspace/2-misc"},
 ];
 

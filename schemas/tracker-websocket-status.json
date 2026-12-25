@@ -1,0 +1,37 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["state", "url", "since", "lastMessageAt", "error"],
+	"properties": {
+		"state": {
+			"type": "string",
+			"enum": ["unconfigured", "connecting", "connected", "disconnected"],
+			"description": "unconfigured: tracker or its websocket path is not set in the bundle config / connecting: first attempt since startup / connected: open and answering pings / disconnected: closed or failed, retrying every 10 seconds"
+		},
+		"url": {
+			"type": "string",
+			"description": "WebSocket URL being used, or empty if unconfigured"
+		},
+		"since": {
+			"type": "number",
+			"description": "Epoch ms when the current state began"
+		},
+		"lastMessageAt": {
+			"type": ["number", "null"],
+			"description": "Epoch ms of the last donation message since startup, or null if none"
+		},
+		"error": {
+			"type": ["string", "null"],
+			"description": "Why the last connection was closed or failed. null unless disconnected"
+		}
+	},
+	"default": {
+		"state": "unconfigured",
+		"url": "",
+		"since": 0,
+		"lastMessageAt": null,
+		"error": null
+	}
+}
