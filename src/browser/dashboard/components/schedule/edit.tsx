@@ -49,9 +49,9 @@ const RunnerRow = styled("div")({
 // 列: 名前 / Twitch / Twitter / YouTube (4×等幅) / カメラ / 並べ替え / マイク / ゲーム音
 // 並べ替えは人物情報側の操作なのでオーディオ列の左に置く。
 // 解説行はカメラ・ゲーム音ch のセルを空 div で埋めて縦位置を揃える。
-// マイク / ゲーム音の列は、割り当てを編集できるときだけ出す。
-const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px 44px";
-const AUDIO_GRID_COLUMNS = "215px 215px";
+// 並べ替え / マイク / ゲーム音の列は、スタジオの編集 (audio を渡したとき) だけ出す。
+const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px";
+const STUDIO_GRID_COLUMNS = "44px 215px 215px";
 
 // 走者=青枠 / 解説=緑枠の枠線色 (パステル寄りの淡い色)
 const ACCENT_RUNNER = "#90caf9";
@@ -63,7 +63,7 @@ const PersonRow = styled(Paper, {
 })<{accent: string; audio: boolean}>(({accent, audio}) => ({
 	display: "grid",
 	gridTemplateColumns: audio
-		? `${PERSON_GRID_COLUMNS} ${AUDIO_GRID_COLUMNS}`
+		? `${PERSON_GRID_COLUMNS} ${STUDIO_GRID_COLUMNS}`
 		: PERSON_GRID_COLUMNS,
 	gap: "8px",
 	alignItems: "center",
@@ -91,15 +91,14 @@ const Switch: React.FC<{defaultValue: boolean; onChange: Function}> = (
 
 interface Props {
 	defaultValue: Run;
-	// WING のマイク・ゲーム音の割り当て。渡さなければ割り当ての欄を出さない。
+	// スタジオの WING のマイク・ゲーム音の割り当て。渡さなければ、割り当ての欄と
+	// 並べ替えのボタンを出さない (並び順はスタジオで決めるため)。
 	// 選んだ時点で反映される (「更新」を待たない)
 	audio?: {
 		value: Studio["audio"] | null;
 		onChange(value: Studio["audio"]): void;
 		onApplyPreset(): void;
 	};
-	// 渡すと、走者の並べ替えができなくなり、代わりにこの説明を出す
-	runnerOrderNote?: string | undefined;
 	onSave(run: Run): Promise<void>;
 	onFinish(): void;
 }
@@ -228,13 +227,7 @@ const AudioChannelSelect: FC<{
 	);
 };
 
-export const EditRun: FC<Props> = ({
-	defaultValue,
-	audio,
-	runnerOrderNote,
-	onSave,
-	onFinish,
-}) => {
+export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 	const [run, setRun] = useState(() => cloneDeep(defaultValue));
 
 	const updateRunnerInfo = <T extends keyof Runner>(
@@ -510,41 +503,42 @@ export const EditRun: FC<Props> = ({
 									</div>
 								</FormControl>
 								{/* 並べ替えは人物情報側の操作。オーディオ列の左に配置 */}
-								<div
-									style={{
-										placeSelf: "center",
-										display: "grid",
-										gridTemplateRows: "1fr 1fr",
-									}}
-								>
-									{!runnerOrderNote && index !== 0 && (
-										<IconButton
-											style={{gridRow: "1 / 2"}}
-											onClick={() => {
-												swapRunner(index, index - 1);
-											}}
-										>
-											<IconUp />
-										</IconButton>
-									)}
-									{!runnerOrderNote && index !== run.runners.length - 1 && (
-										<IconButton
-											style={{gridRow: "2 / 3"}}
-											onClick={() => {
-												swapRunner(index, index + 1);
-											}}
-										>
-											<IconDown />
-										</IconButton>
-									)}
-								</div>
+								{audio && (
+									<div
+										style={{
+											placeSelf: "center",
+											display: "grid",
+											gridTemplateRows: "1fr 1fr",
+										}}
+									>
+										{index !== 0 && (
+											<IconButton
+												style={{gridRow: "1 / 2"}}
+												onClick={() => {
+													swapRunner(index, index - 1);
+												}}
+											>
+												<IconUp />
+											</IconButton>
+										)}
+										{index !== run.runners.length - 1 && (
+											<IconButton
+												style={{gridRow: "2 / 3"}}
+												onClick={() => {
+													swapRunner(index, index + 1);
+												}}
+											>
+												<IconDown />
+											</IconButton>
+										)}
+									</div>
+								)}
 								{audioChField("runners", index)}
 								{audioChField("games", index)}
 							</PersonRow>
 						);
 					})}
 
-					{runnerOrderNote && <div>{runnerOrderNote}</div>}
 					{/* 解説 */}
 					{run.commentators.map((maybeCommentator, index) => {
 						const commentator = maybeCommentator ?? {
@@ -600,34 +594,36 @@ export const EditRun: FC<Props> = ({
 								{/* カメラ列は解説に無いので空セルで揃える */}
 								<div />
 								{/* 並べ替えは人物情報側の操作。オーディオ列の左に配置 */}
-								<div
-									style={{
-										placeSelf: "center",
-										display: "grid",
-										gridTemplateRows: "1fr 1fr",
-									}}
-								>
-									{index !== 0 && (
-										<IconButton
-											style={{gridRow: "1 / 2"}}
-											onClick={() => {
-												swapCommentator(index, index - 1);
-											}}
-										>
-											<IconUp />
-										</IconButton>
-									)}
-									{index !== run.commentators.length - 1 && (
-										<IconButton
-											style={{gridRow: "2 / 3"}}
-											onClick={() => {
-												swapCommentator(index, index + 1);
-											}}
-										>
-											<IconDown />
-										</IconButton>
-									)}
-								</div>
+								{audio && (
+									<div
+										style={{
+											placeSelf: "center",
+											display: "grid",
+											gridTemplateRows: "1fr 1fr",
+										}}
+									>
+										{index !== 0 && (
+											<IconButton
+												style={{gridRow: "1 / 2"}}
+												onClick={() => {
+													swapCommentator(index, index - 1);
+												}}
+											>
+												<IconUp />
+											</IconButton>
+										)}
+										{index !== run.commentators.length - 1 && (
+											<IconButton
+												style={{gridRow: "2 / 3"}}
+												onClick={() => {
+													swapCommentator(index, index + 1);
+												}}
+											>
+												<IconDown />
+											</IconButton>
+										)}
+									</div>
+								)}
 								{/* 解説不在でもマイク欄は常に表示し、走者と縦位置を揃える */}
 								{audioChField("commentators", index)}
 								{/* ゲーム音の列は解説に無いので空セル */}

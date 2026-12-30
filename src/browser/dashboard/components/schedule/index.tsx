@@ -4,7 +4,6 @@ import ArrowForward from "@mui/icons-material/ArrowForward";
 import {styled} from "@mui/material/styles";
 import {FC, useState} from "react";
 import {useCurrentRun} from "../../../graphics/components/lib/hooks";
-import {useStudioOfRun} from "../../../studio";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
 import {ColoredButton} from "../lib/colored-button";
@@ -91,7 +90,6 @@ export const Schedule: FC = () => {
 	const timer = useReplicant("timer");
 	const ending = useReplicant("ending");
 	const edittingRun = editting === "current" ? currentRun : nextRun;
-	const studio = useStudioOfRun(edittingRun?.pk);
 
 	if (!timer || !schedule) {
 		return null;
@@ -165,10 +163,6 @@ export const Schedule: FC = () => {
 			{editting && edittingRun && (
 				<EditRun
 					defaultValue={edittingRun}
-					runnerOrderNote={
-						studio &&
-						`走者の順番は、このゲームを読み込んでいる${studio.name}に合わせています。変えるときはスタジオ用ダッシュボードで並べ替えてください。`
-					}
 					onSave={(run) => nodecg.sendMessage("modifyRun", run)}
 					onFinish={() => setEditting(undefined)}
 				/>
