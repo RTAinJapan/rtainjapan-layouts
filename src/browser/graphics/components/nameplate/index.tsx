@@ -1,6 +1,5 @@
 import {useAudioActive, useGameOnAir, useStudioRun} from "../../../studio";
-import {useTimer} from "../lib/hooks";
-import {Timer} from "../../../../nodecg/replicants";
+import {useRunnerResult} from "../lib/hooks";
 import {TwoRowNameplate, TwoRowProps} from "./ui/two-row";
 import {SingleRowNameplate} from "./ui/single-row";
 
@@ -22,7 +21,10 @@ export const NamePlate = ({
 	...props
 }: Props) => {
 	const currentRun = useStudioRun();
-	const timer = useTimer();
+	const result = useRunnerResult(
+		currentRun?.pk,
+		currentRun?.runners[index]?.pk,
+	);
 	// runners / commentators 共通で「対象の人物が喋っているか」(マイク) を取り、
 	// 各 UI 側でマイクアイコンの色を切り替える。
 	const active = useAudioActive(kind, index);
@@ -30,14 +32,9 @@ export const NamePlate = ({
 	// 別軸で発光させる (表示は race layout のみ、UI 側で gate)。
 	const gameOnAir = useGameOnAir(index);
 
-	if (!currentRun || !timer) {
+	if (!currentRun) {
 		return null;
 	}
-
-	const result =
-		kind === "runners" && typeof index === "number" && race
-			? (timer.results[index] as Timer | undefined)
-			: null;
 
 	const nameplate =
 		variant === "two-row" ? TwoRowNameplate : SingleRowNameplate;
@@ -45,7 +42,7 @@ export const NamePlate = ({
 	return nameplate({
 		kind,
 		person: currentRun[kind][index] ?? undefined,
-		result: result ?? undefined,
+		result: kind === "runners" && race ? result : undefined,
 		race,
 		...props,
 		glow: active,
