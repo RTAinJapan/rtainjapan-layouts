@@ -1,10 +1,10 @@
 import path from "path";
+import {presetAudio} from "./lib/audio-preset";
 import {LAYOUTS} from "./lib/layouts";
 import {listenWithError} from "./lib/listen";
 import {getStudios} from "./lib/studios";
 import type {NodeCG} from "./nodecg";
 import type {Runs} from "./runs";
-import type {Run, Studio} from "../nodecg/replicants";
 
 // スタジオごとに名前の違う replicant を作るので、スキーマの場所を明示する
 // (既定では replicant 名と同じ名前のファイルが使われる)。
@@ -38,18 +38,6 @@ export const studio = (nodecg: NodeCG, studios: Studios, {getRun}: Runs) => {
 		return value;
 	};
 
-	// このスタジオのプリセットを、RTA の人数に合わせた割り当てにする
-	const presetAudio = (id: string, run: Run): Studio["audio"] => {
-		const preset = configRep.value?.decks?.[id];
-		return {
-			runners: run.runners.map((_, i) => preset?.runners[i] ?? null),
-			commentators: run.commentators.map(
-				(_, i) => preset?.commentators[i] ?? null,
-			),
-			games: run.runners.map((_, i) => preset?.games[i] ?? null),
-		};
-	};
-
 	listenWithError(nodecg, "studio:loadRun", ({studio: id, runPk}) => {
 		const value = getValue(id);
 		const run = getRun(runPk);
@@ -57,7 +45,7 @@ export const studio = (nodecg: NodeCG, studios: Studios, {getRun}: Runs) => {
 			throw new Error(`Run not found in schedule: ${runPk}`);
 		}
 		value.runPk = run.pk;
-		value.audio = presetAudio(id, run);
+		value.audio = presetAudio(configRep.value?.decks?.[id], run);
 	});
 
 	listenWithError(nodecg, "studio:setLayout", ({studio: id, layout}) => {
@@ -69,13 +57,5 @@ export const studio = (nodecg: NodeCG, studios: Studios, {getRun}: Runs) => {
 
 	listenWithError(nodecg, "studio:setAudio", ({studio: id, audio}) => {
 		getValue(id).audio = audio;
-	});
-
-	listenWithError(nodecg, "studio:applyAudioPreset", ({studio: id}) => {
-		const value = getValue(id);
-		const run = getRun(value.runPk);
-		if (run) {
-			value.audio = presetAudio(id, run);
-		}
 	});
 };

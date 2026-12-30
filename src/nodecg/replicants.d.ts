@@ -109,6 +109,7 @@ type ReplicantMap = {
 export type {
 	ReplicantMap,
 	Checklist,
+	AudioConfig,
 	RunEdits,
 	Schedule,
 	Tweets,

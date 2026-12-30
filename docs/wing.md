@@ -15,16 +15,16 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 ## ファイル
 
-| ファイル                                           | 役割                                                                                                             |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `src/extension/wing.ts`                            | WING との通信と判定。`audio-active` / `audio-status` を更新                                                      |
-| `src/extension/wing-names.ts`                      | WING の各チャンネルの名前を読み、`audio-channel-names` を更新                                                    |
-| `src/extension/studio.ts`                          | スタジオの割り当て (`studio:<id>` の `audio`) の書き込みと、プリセットの適用                                     |
-| `src/browser/dashboard/views/wing-audio.tsx`       | ダッシュボード「WING 連携」パネル。接続先・閾値・スタジオごとのプリセットの設定。鉛筆で編集開始 → チェックで確定 |
-| `src/browser/dashboard/components/studio/edit.tsx` | スタジオの「編集」モーダル内で、走者・解説・ゲーム音のチャンネルを名前の一覧から選ぶ                             |
-| `src/browser/studio.tsx`                           | `useAudioActive(kind, index)` / `useGameOnAir(index)`                                                            |
-| `src/browser/graphics/components/nameplate/`       | `glow` / `gameOnAir` を受けてアイコンを光らせる                                                                  |
-| `schemas/audio-*.json`                             | replicant のスキーマ (型は `npm run schema-types` で生成)                                                        |
+| ファイル                                               | 役割                                                                                                             |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `src/extension/wing.ts`                                | WING との通信と判定。`audio-active` / `audio-status` を更新                                                      |
+| `src/extension/wing-names.ts`                          | WING の各チャンネルの名前を読み、`audio-channel-names` を更新                                                    |
+| `src/extension/studio.ts`                              | スタジオの割り当て (`studio:<id>` の `audio`) の書き込みと、プリセットの適用                                     |
+| `src/browser/dashboard/views/wing-audio.tsx`           | ダッシュボード「WING 連携」パネル。接続先・閾値・スタジオごとのプリセットの設定。鉛筆で編集開始 → チェックで確定 |
+| `src/browser/dashboard/components/studio/run-form.tsx` | スタジオの「編集」で、走者・解説・ゲーム音のチャンネルを名前の一覧から選ぶ                                       |
+| `src/browser/studio.tsx`                               | `useAudioActive(kind, index)` / `useGameOnAir(index)`                                                            |
+| `src/browser/graphics/components/nameplate/`           | `glow` / `gameOnAir` を受けてアイコンを光らせる                                                                  |
+| `schemas/audio-*.json`                                 | replicant のスキーマ (型は `npm run schema-types` で生成)                                                        |
 
 ## Replicant
 
@@ -70,7 +70,7 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 ### チャンネルを名前で選ぶ
 
-スタジオの「編集」の各人の行にある「マイク」「ゲーム音」は、番号ではなく、卓に表示されている名前の一覧から選ぶ (例: `HS A3 (ch 3)`、`REMOTE A1 (aux 1)`)。変更は選んだ時点で反映される (「更新」は不要)。
+スタジオの「編集」の各人の行にある「マイク」「ゲーム音」は、番号ではなく、卓に表示されている名前の一覧から選ぶ (例: `HS A3 (ch 3)`、`REMOTE A1 (aux 1)`)。変更は「保存」で反映される。
 
 - 一覧に出すのは ch 1〜40 と aux 1〜8
 - 名前は `wing-names.ts` が WING から読む (`/<ストリップ>/$name`、なければ `/<ストリップ>/name`。FW 2.0 の実機では `$name` に応答がなく `name` が使われる)。まだ読めていないストリップや名前のないストリップは `ch 7` `aux 3` のように番号で出る
@@ -85,7 +85,7 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 | ゲーム音 | リモートのゲーム音 | `REMOTE` (`REMOTE MIC` を除く) |
 
 - ほかの人が使っているストリップには「・走者3 ○○ と入れ替え」と出る。選ぶと、その人には自分が使っていたストリップが渡る。席を入れ替えたときに、同じマイクが 2 人に付いたままにならないようにするため。マイクは走者と解説をまたいで、ゲーム音は走者の中で入れ替える
-- 卓の名前の付け方を変えたときは、`edit.tsx` の `CHANNEL_GROUPS` を合わせる
+- 卓の名前の付け方を変えたときは、`run-form.tsx` の `CHANNEL_GROUPS` を合わせる
 
 ## 通信の実装 (`wing.ts`)
 

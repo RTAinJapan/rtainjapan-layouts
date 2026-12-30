@@ -2,20 +2,23 @@ import FormControl from "@mui/material/FormControl";
 import FormLabel from "@mui/material/FormLabel";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
-import Modal from "@mui/material/Modal";
 import Paper from "@mui/material/Paper";
-import TextField from "@mui/material/TextField";
+import TextField, {type TextFieldProps} from "@mui/material/TextField";
 import TypoGraphy from "@mui/material/Typography";
-import React, {FC, useCallback, useState} from "react";
+import {FC, useState} from "react";
 import {createTheme, styled, ThemeProvider} from "@mui/material/styles";
 import {Commentator, Run, Runner, Studio} from "../../../../nodecg/replicants";
+import {presetAudio} from "../../../../extension/lib/audio-preset";
+import {ColoredButton} from "../lib/colored-button";
+import {green, pink} from "@mui/material/colors";
+import {useStudioId} from "../../../studio";
 import {useReplicant} from "../../../use-replicant";
 import MuiSwitch from "@mui/material/Switch";
 import VideocamIcon from "@mui/icons-material/Videocam";
 import VideocamOffIcon from "@mui/icons-material/VideocamOff";
 import IconUp from "@mui/icons-material/KeyboardArrowUp";
 import IconDown from "@mui/icons-material/KeyboardArrowDown";
-import {cloneDeep} from "lodash";
+import {isEqual} from "lodash";
 import {
 	STRIP_COUNTS,
 	STRIP_TYPES,
@@ -23,19 +26,23 @@ import {
 } from "../../../../extension/lib/strip";
 
 const Container = styled("div")({
-	position: "absolute",
+	minHeight: 0,
+	display: "grid",
+	gridTemplateRows: "minmax(0, 1fr) auto",
+	gap: "12px",
+});
+
+const Fields = styled("div")({
 	overflow: "auto",
-	top: "50%",
-	left: "50%",
-	transform: "translate(-50%, -50%)",
-	backgroundColor: "white",
-	boxSizing: "border-box",
-	// 幅を決めないと画面の半分までしか広がらず、名前の欄が潰れる
-	width: "min(1200px, 96vw)",
-	maxHeight: "96vh",
-	padding: "16px",
 	display: "grid",
 	gridAutoFlow: "row",
+	alignContent: "start",
+	gap: "8px",
+});
+
+const Actions = styled("div")({
+	display: "grid",
+	gridTemplateColumns: "repeat(2, 1fr)",
 	gap: "8px",
 });
 
@@ -69,34 +76,65 @@ const PersonRow = styled(Paper, {
 	boxShadow: "none",
 }));
 
-const Switch: React.FC<{defaultValue: boolean; onChange: Function}> = (
-	props,
-) => {
-	const [enable, setEnable] = React.useState(props.defaultValue);
-	return (
-		<MuiSwitch
-			color='primary'
-			checked={enable}
-			onChange={() => {
-				setEnable((enable) => !enable);
-				props.onChange();
-			}}
-		/>
-	);
-};
+// 閲覧中は背景と下線を消して、書き換えられないことが分かるようにする
+const Field: FC<TextFieldProps & {editing: boolean}> = ({
+	editing,
+	value,
+	...props
+}) => (
+	<TextField
+		{...props}
+		fullWidth
+		value={value ?? ""}
+		slotProps={
+			editing
+				? {}
+				: {
+						input: {
+							readOnly: true,
+							disableUnderline: true,
+							sx: {
+								"&, &:hover, &.Mui-focused": {backgroundColor: "transparent"},
+							},
+						},
+						inputLabel: {shrink: true},
+					}
+		}
+	/>
+);
 
-interface Props {
-	defaultValue: Run;
-	// WING のマイク・ゲーム音の割り当て。このスタジオだけに効き、
-	// 選んだ時点で反映される (「更新」を待たない)
-	audio: {
-		value: Studio["audio"] | null;
-		onChange(value: Studio["audio"]): void;
-		onApplyPreset(): void;
-	};
-	onSave(run: Run): Promise<void>;
-	onFinish(): void;
-}
+const SortButtons: FC<{
+	index: number;
+	count: number;
+	onSwap(other: number): void;
+}> = ({index, count, onSwap}) => (
+	<div
+		style={{
+			placeSelf: "center",
+			display: "grid",
+			gridTemplateRows: "1fr 1fr",
+		}}
+	>
+		{index !== 0 && (
+			<IconButton
+				aria-label='上へ'
+				style={{gridRow: "1 / 2"}}
+				onClick={() => onSwap(index - 1)}
+			>
+				<IconUp />
+			</IconButton>
+		)}
+		{index !== count - 1 && (
+			<IconButton
+				aria-label='下へ'
+				style={{gridRow: "2 / 3"}}
+				onClick={() => onSwap(index + 1)}
+			>
+				<IconDown />
+			</IconButton>
+		)}
+	</div>
+);
 
 const theme = createTheme({
 	components: {
@@ -222,8 +260,76 @@ const AudioChannelSelect: FC<{
 	);
 };
 
-export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
-	const [run, setRun] = useState(() => cloneDeep(defaultValue));
+type Draft = {run: Run; audio: Studio["audio"]};
+
+interface Props {
+	run: Run;
+	// このスタジオの WING のマイク・ゲーム音の割り当て
+	audio: Studio["audio"];
+	// 手で編集した内容があるか
+	edited: boolean;
+	editing: boolean;
+	onEditingChange(editing: boolean): void;
+	/** 変わったものだけを渡す */
+	onSave(changes: Partial<Draft>): Promise<void>;
+	onDiscardEdit(): void;
+}
+
+/**
+ * スタジオに読み込んだゲームの情報と、マイク・ゲーム音の割り当て。
+ * ふだんは閲覧のみで、「編集」を押すと書き換えられる。変更は「保存」でまとめて反映する。
+ */
+export const RunForm: FC<Props> = (props) => {
+	const {editing} = props;
+	const studio = useStudioId();
+	const preset = useReplicant("audio-config")?.decks?.[studio];
+	const channelNames = useReplicant("audio-channel-names") ?? {};
+
+	// 編集を始めたときの内容と、編集中の内容
+	const [base, setBase] = useState<Draft>();
+	const [draft, setDraft] = useState<Draft>();
+	const {run, audio} = (editing && draft) || props;
+
+	const setRun = (update: (run: Run) => Run) =>
+		setDraft((draft) => draft && {...draft, run: update(draft.run)});
+	const setAudio = (audio: Studio["audio"]) =>
+		setDraft((draft) => draft && {...draft, audio});
+
+	const startEditing = () => {
+		const current = {run: props.run, audio: props.audio};
+		setBase(current);
+		setDraft(current);
+		props.onEditingChange(true);
+	};
+
+	const save = async () => {
+		if (!base || !draft) {
+			return;
+		}
+		try {
+			if (props.run.pk !== draft.run.pk) {
+				throw new Error("編集している間に、別のゲームが読み込まれました。");
+			}
+			// ゲームの情報は全スタジオで共通なので、ほかの人が先に変えていることがある
+			if (
+				!isEqual(base.run, props.run) &&
+				!isEqual(base.run, draft.run) &&
+				!confirm(
+					"編集している間に、このゲームの情報が変更されました。上書きしますか？",
+				)
+			) {
+				return;
+			}
+			await props.onSave({
+				...(!isEqual(base.run, draft.run) && {run: draft.run}),
+				...(!isEqual(base.audio, draft.audio) && {audio: draft.audio}),
+			});
+			props.onEditingChange(false);
+		} catch (error) {
+			// 入力は残しておく
+			alert(`保存できませんでした。\n${String(error)}`);
+		}
+	};
 
 	const updateRunnerInfo = <T extends keyof Runner>(
 		updatingIndex: number,
@@ -265,7 +371,7 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 		});
 	};
 
-	const swapRunner = useCallback((index1: number, index2: number) => {
+	const swapRunner = (index1: number, index2: number) => {
 		setRun((run) => {
 			const newRunners = [...run.runners];
 			const runner1 = newRunners[index1];
@@ -276,9 +382,9 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 			}
 			return {...run, runners: newRunners};
 		});
-	}, []);
+	};
 
-	const swapCommentator = useCallback((index1: number, index2: number) => {
+	const swapCommentator = (index1: number, index2: number) => {
 		setRun((run) => {
 			const cs: [Commentator | null, Commentator | null] = [
 				run.commentators[0],
@@ -291,29 +397,17 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 			}
 			return {...run, commentators: cs};
 		});
-	}, []);
-
-	const updateClicked = async () => {
-		try {
-			await onSave(run);
-			onFinish();
-		} catch (error) {
-			// 編集している間に別のゲームへ移っていたときなど。入力は残しておく
-			alert(`更新できませんでした。\n${String(error)}`);
-		}
 	};
 
 	// --- オーディオ (WING ch) 割り当て。各人の行に統合して表示する ---
-	const channelNames = useReplicant("audio-channel-names") ?? {};
-
 	// いまの割り当て。長さは走者・解説の人数に合わせ、足りない分は未割当 (null) で埋める
 	const audioChannels = () => {
 		const fill = (arr: Strip[] | undefined, length: number) =>
 			Array.from({length}, (_, i) => arr?.[i] ?? null);
 		return {
-			runners: fill(audio.value?.runners, run.runners.length),
-			commentators: fill(audio.value?.commentators, run.commentators.length),
-			games: fill(audio.value?.games, run.runners.length),
+			runners: fill(audio.runners, run.runners.length),
+			commentators: fill(audio.commentators, run.commentators.length),
+			games: fill(audio.games, run.runners.length),
 		};
 	};
 
@@ -348,7 +442,7 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 			}
 		}
 		next[kind][idx] = value;
-		audio.onChange(next);
+		setAudio(next);
 	};
 
 	// そのストリップをいま使っている、自分以外の人
@@ -371,95 +465,109 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 	const audioChField = (
 		kind: "runners" | "commentators" | "games",
 		idx: number,
-	) => (
-		<AudioChannelSelect
-			label={kind === "games" ? "ゲーム音" : "マイク"}
-			kind={kind === "games" ? "game" : "mic"}
-			value={audioChannels()[kind][idx] ?? null}
-			names={channelNames}
-			usedBy={usedBy(kind, idx)}
-			onValue={(strip) => setAudioCh(kind, idx, strip)}
-		/>
-	);
+	) => {
+		const label = kind === "games" ? "ゲーム音" : "マイク";
+		const strip = audioChannels()[kind][idx] ?? null;
+		return editing ? (
+			<AudioChannelSelect
+				label={label}
+				kind={kind === "games" ? "game" : "mic"}
+				value={strip}
+				names={channelNames}
+				usedBy={usedBy(kind, idx)}
+				onValue={(strip) => setAudioCh(kind, idx, strip)}
+			/>
+		) : (
+			<Field
+				editing={false}
+				size='small'
+				label={label}
+				value={strip ? stripLabel(strip, channelNames[strip]) : "未割当"}
+			/>
+		);
+	};
 
 	return (
 		<ThemeProvider theme={theme}>
-			<Modal open>
-				<Container>
+			<Container>
+				<Fields>
 					<RunnerRow>
-						<TextField
+						<Field
+							editing={editing}
 							value={run.title}
 							label='タイトル'
 							onChange={({currentTarget: {value}}) => {
-								setRun((run) => (run ? {...run, title: value} : run));
+								setRun((run) => ({...run, title: value}));
 							}}
 						/>
-						<TextField
+						<Field
+							editing={editing}
 							value={run.category}
 							label='カテゴリ'
 							onChange={({currentTarget: {value}}) => {
-								setRun((run) => (run ? {...run, category: value} : run));
+								setRun((run) => ({...run, category: value}));
 							}}
 						/>
 					</RunnerRow>
 					<RunnerRow>
-						<TextField
+						<Field
+							editing={editing}
 							value={run.runDuration}
 							label='予定タイム'
 							onChange={({currentTarget: {value}}) => {
-								setRun((run) => (run ? {...run, runDuration: value} : run));
+								setRun((run) => ({...run, runDuration: value}));
 							}}
 						/>
-						<TextField
+						<Field
+							editing={editing}
 							value={run.platform}
 							label='機種'
 							onChange={({currentTarget: {value}}) => {
-								setRun((run) => (run ? {...run, platform: value} : run));
+								setRun((run) => ({...run, platform: value}));
 							}}
 						/>
-						<TextField
+						<Field
+							editing={editing}
 							value={run.releaseYear}
 							label='発売年'
 							onChange={({currentTarget: {value}}) => {
-								setRun((run) =>
-									run ? {...run, releaseYear: parseInt(value)} : run,
-								);
+								setRun((run) => ({
+									...run,
+									releaseYear: parseInt(value) || null,
+								}));
 							}}
 						/>
 					</RunnerRow>
 
-					<Button
-						size='small'
-						style={{justifySelf: "end"}}
-						onClick={audio.onApplyPreset}
-					>
-						マイク・ゲーム音をプリセットに戻す
-					</Button>
 					{run.runners.map((runner, index) => {
 						return (
 							<PersonRow key={runner.pk} accent={ACCENT_RUNNER} elevation={0}>
-								<TextField
+								<Field
+									editing={editing}
 									label={`走者${index + 1} 名前`}
 									value={runner.name}
 									onChange={(e) => {
 										updateRunnerInfo(index, "name", e.currentTarget.value);
 									}}
 								/>
-								<TextField
+								<Field
+									editing={editing}
 									label={`走者${index + 1} Twitch`}
 									value={runner.twitch}
 									onChange={(e) => {
 										updateRunnerInfo(index, "twitch", e.currentTarget.value);
 									}}
 								/>
-								<TextField
+								<Field
+									editing={editing}
 									label={`走者${index + 1} Twitter`}
 									value={runner.twitter}
 									onChange={(e) => {
 										updateRunnerInfo(index, "twitter", e.currentTarget.value);
 									}}
 								/>
-								<TextField
+								<Field
+									editing={editing}
 									label={`走者${index + 1} YouTube`}
 									value={runner.youtube}
 									onChange={(e) => {
@@ -479,47 +587,44 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 											placeItems: "center",
 										}}
 									>
-										<VideocamOffIcon />
-										<Switch
-											defaultValue={Boolean(runner.camera)}
-											onChange={() => {
-												// TODO: should prevent stale state reference
-												updateRunnerInfo(index, "camera", (camera) => !camera);
-											}}
-										/>
-										<VideocamIcon color={"secondary"} />
+										{editing ? (
+											<>
+												<VideocamOffIcon />
+												<MuiSwitch
+													color='primary'
+													checked={Boolean(runner.camera)}
+													onChange={() => {
+														updateRunnerInfo(
+															index,
+															"camera",
+															(camera) => !camera,
+														);
+													}}
+												/>
+												<VideocamIcon color='secondary' />
+											</>
+										) : runner.camera ? (
+											<VideocamIcon
+												color='secondary'
+												titleAccess='カメラあり'
+											/>
+										) : (
+											<VideocamOffIcon
+												color='disabled'
+												titleAccess='カメラなし'
+											/>
+										)}
 									</div>
 								</FormControl>
-								{/* 並べ替えは人物情報側の操作。オーディオ列の左に配置 */}
-
-								<div
-									style={{
-										placeSelf: "center",
-										display: "grid",
-										gridTemplateRows: "1fr 1fr",
-									}}
-								>
-									{index !== 0 && (
-										<IconButton
-											style={{gridRow: "1 / 2"}}
-											onClick={() => {
-												swapRunner(index, index - 1);
-											}}
-										>
-											<IconUp />
-										</IconButton>
-									)}
-									{index !== run.runners.length - 1 && (
-										<IconButton
-											style={{gridRow: "2 / 3"}}
-											onClick={() => {
-												swapRunner(index, index + 1);
-											}}
-										>
-											<IconDown />
-										</IconButton>
-									)}
-								</div>
+								{editing ? (
+									<SortButtons
+										index={index}
+										count={run.runners.length}
+										onSwap={(other) => swapRunner(index, other)}
+									/>
+								) : (
+									<div />
+								)}
 								{audioChField("runners", index)}
 								{audioChField("games", index)}
 							</PersonRow>
@@ -533,16 +638,18 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 						};
 						return (
 							<PersonRow key={index} accent={ACCENT_COMMENTATOR} elevation={0}>
-								<TextField
+								<Field
+									editing={editing}
 									label={`解説${index + 1} 名前`}
-									value={commentator.name ?? ""}
+									value={commentator.name}
 									onChange={(e) => {
 										updateCommentatorInfo(index, "name", e.currentTarget.value);
 									}}
 								/>
-								<TextField
+								<Field
+									editing={editing}
 									label={`解説${index + 1} Twitch`}
-									value={commentator.twitch ?? ""}
+									value={commentator.twitch}
 									onChange={(e) => {
 										updateCommentatorInfo(
 											index,
@@ -551,9 +658,10 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 										);
 									}}
 								/>
-								<TextField
+								<Field
+									editing={editing}
 									label={`解説${index + 1} Twitter`}
-									value={commentator.twitter ?? ""}
+									value={commentator.twitter}
 									onChange={(e) => {
 										updateCommentatorInfo(
 											index,
@@ -562,9 +670,10 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 										);
 									}}
 								/>
-								<TextField
+								<Field
+									editing={editing}
 									label={`解説${index + 1} YouTube`}
-									value={commentator.youtube ?? ""}
+									value={commentator.youtube}
 									onChange={(e) => {
 										updateCommentatorInfo(
 											index,
@@ -575,36 +684,15 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 								/>
 								{/* カメラ列は解説に無いので空セルで揃える */}
 								<div />
-								{/* 並べ替えは人物情報側の操作。オーディオ列の左に配置 */}
-
-								<div
-									style={{
-										placeSelf: "center",
-										display: "grid",
-										gridTemplateRows: "1fr 1fr",
-									}}
-								>
-									{index !== 0 && (
-										<IconButton
-											style={{gridRow: "1 / 2"}}
-											onClick={() => {
-												swapCommentator(index, index - 1);
-											}}
-										>
-											<IconUp />
-										</IconButton>
-									)}
-									{index !== run.commentators.length - 1 && (
-										<IconButton
-											style={{gridRow: "2 / 3"}}
-											onClick={() => {
-												swapCommentator(index, index + 1);
-											}}
-										>
-											<IconDown />
-										</IconButton>
-									)}
-								</div>
+								{editing ? (
+									<SortButtons
+										index={index}
+										count={run.commentators.length}
+										onSwap={(other) => swapCommentator(index, other)}
+									/>
+								) : (
+									<div />
+								)}
 								{/* 解説不在でもマイク欄は常に表示し、走者と縦位置を揃える */}
 								{audioChField("commentators", index)}
 								{/* ゲーム音の列は解説に無いので空セル */}
@@ -612,20 +700,40 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 							</PersonRow>
 						);
 					})}
-
-					<div
-						style={{
-							placeSelf: "end",
-							display: "grid",
-							gridAutoFlow: "column",
-							gap: "8px",
-						}}
-					>
-						<Button onClick={updateClicked}>更新</Button>
-						<Button onClick={onFinish}>キャンセル</Button>
-					</div>
-				</Container>
-			</Modal>
+				</Fields>
+				{editing ? (
+					<Actions style={{gridTemplateColumns: "1fr 1fr auto"}}>
+						<Button onClick={save}>保存</Button>
+						<Button
+							color='inherit'
+							onClick={() => props.onEditingChange(false)}
+						>
+							キャンセル
+						</Button>
+						<Button
+							variant='outlined'
+							onClick={() => setAudio(presetAudio(preset, run))}
+						>
+							マイク・ゲーム音をプリセットに戻す
+						</Button>
+					</Actions>
+				) : (
+					<Actions>
+						<ColoredButton color={pink} ButtonProps={{onClick: startEditing}}>
+							編集
+						</ColoredButton>
+						<ColoredButton
+							color={green}
+							ButtonProps={{
+								disabled: !props.edited,
+								onClick: props.onDiscardEdit,
+							}}
+						>
+							再読み込み
+						</ColoredButton>
+					</Actions>
+				)}
+			</Container>
 		</ThemeProvider>
 	);
 };

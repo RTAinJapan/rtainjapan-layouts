@@ -65,6 +65,7 @@ const TabContent: FC<{name: string}> = ({name}) => {
 /** スタジオを選んで、そのゲーム画面を操作する欄 */
 export const Studio: FC = () => {
 	const [selectedId, setSelectedId] = useState(readStudioId);
+	const [editing, setEditing] = useState(false);
 	// 別のスタジオを誤って操作しないよう、指定がなければ選ぶまで何も出さない
 	const selected = studios.find(({id}) => id === selectedId);
 
@@ -79,6 +80,18 @@ export const Studio: FC = () => {
 							aria-selected={id === selected?.id}
 							selected={id === selected?.id}
 							onClick={() => {
+								if (id === selected?.id) {
+									return;
+								}
+								if (
+									editing &&
+									!confirm(
+										"編集中の内容は保存されていません。破棄してスタジオを切り替えますか？",
+									)
+								) {
+									return;
+								}
+								setEditing(false);
 								writeStudioId(id);
 								setSelectedId(id);
 							}}
@@ -91,7 +104,7 @@ export const Studio: FC = () => {
 			{selected ? (
 				// 編集中の内容を別のスタジオに持ち込まないよう、切り替えるたびに作り直す
 				<StudioProvider key={selected.id} value={selected.id}>
-					<StudioRun />
+					<StudioRun editing={editing} onEditingChange={setEditing} />
 				</StudioProvider>
 			) : (
 				<Guide>スタジオを選んでください</Guide>

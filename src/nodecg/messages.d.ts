@@ -38,7 +38,6 @@ export type MessageMap = {
 		data: {studio: string; audio: Studio["audio"]};
 		error: string;
 	};
-	"studio:applyAudioPreset": {data: {studio: string}; error: string};
 	// ゲームの情報の編集。discardRunEdit は、編集した内容を捨てて schedule の内容に戻す
 	editRun: {data: Run; error: string};
 	discardRunEdit: {data: number; error: string};

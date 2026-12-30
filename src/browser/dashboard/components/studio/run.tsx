@@ -1,6 +1,6 @@
-import {blue, green, pink} from "@mui/material/colors";
+import {blue, grey, orange} from "@mui/material/colors";
 import {styled} from "@mui/material/styles";
-import {FC, useState} from "react";
+import {FC} from "react";
 import {LAYOUTS} from "../../../../extension/lib/layouts";
 import {Run} from "../../../../nodecg/replicants";
 import {
@@ -13,34 +13,36 @@ import {useProgress, useRuns} from "../../../runs";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
 import {ColoredButton} from "../lib/colored-button";
-import {EditRun} from "./edit";
-import {RunInfo} from "../schedule/run-info";
+import {RunForm} from "./run-form";
 import {Typeahead} from "../schedule/typeahead";
 
 const Container = styled(BorderedBox)({
 	padding: "16px",
 	minHeight: 0,
-	overflow: "auto",
 	display: "grid",
-	gridTemplateRows: "auto auto auto 1fr auto",
+	gridTemplateRows: "auto auto minmax(0, 1fr)",
 	gridGap: "12px",
 });
 
 const Selection = styled("div")({
 	display: "grid",
-	gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-	gridGap: "8px",
-	alignItems: "start",
+	gridTemplateColumns: "auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr)",
+	gridGap: "12px",
+	alignItems: "center",
 });
 
-const EditControls = styled("div")({
-	display: "grid",
-	gridTemplateColumns: "repeat(2, 1fr)",
-	gridGap: "8px",
-});
+const Status = styled("div")<{editing: boolean}>(({editing}) => ({
+	padding: "4px",
+	textAlign: "center",
+	borderRadius: "4px",
+	background: editing ? orange[100] : grey[100],
+}));
 
 /** スタジオのゲーム画面に出すレイアウトとゲームを選ぶ欄 */
-export const StudioRun: FC = () => {
+export const StudioRun: FC<{
+	editing: boolean;
+	onEditingChange(editing: boolean): void;
+}> = ({editing, onEditingChange}) => {
 	const studio = useStudioId();
 	const run = useStudioRun();
 	const layout = useStudioLayout();
@@ -48,13 +50,14 @@ export const StudioRun: FC = () => {
 	const runs = useRuns();
 	const edits = useReplicant("run-edits");
 	const {currentRun, nextRun} = useProgress();
-	const [editing, setEditing] = useState<Run>();
 
-	if (!runs || !edits || layout === null) {
+	if (!runs || !edits || !audio || layout === null) {
 		return null;
 	}
 
 	const edited = Boolean(run && edits[run.pk]);
+	// 編集中の内容を失わないよう、保存かキャンセルをするまで読み込めないようにする
+	const locked = editing && Boolean(run);
 
 	const load = (target: Run) => {
 		// ゲームの情報は共通なので消えないが、マイク・ゲーム音の割り当ては置き換わる
@@ -73,7 +76,7 @@ export const StudioRun: FC = () => {
 		<ColoredButton
 			color={blue}
 			ButtonProps={{
-				disabled: !target,
+				disabled: locked || !target,
 				title: target?.title,
 				style: {minWidth: 0},
 				onClick: () => target && load(target),
@@ -107,68 +110,66 @@ export const StudioRun: FC = () => {
 
 	return (
 		<Container>
-			<label>
-				レイアウト{" "}
-				<select
-					value={layout}
-					style={{height: 32}}
-					onChange={(e) => {
-						nodecg.sendMessage("studio:setLayout", {
-							studio,
-							layout: e.currentTarget.value,
-						});
-					}}
-				>
-					{LAYOUTS.map((name) => (
-						<option key={name} value={name}>
-							{name}
-						</option>
-					))}
-				</select>
-			</label>
 			<Selection>
+				<label>
+					レイアウト{" "}
+					<select
+						value={layout}
+						style={{height: 32}}
+						onChange={(e) => {
+							nodecg.sendMessage("studio:setLayout", {
+								studio,
+								layout: e.currentTarget.value,
+							});
+						}}
+					>
+						{LAYOUTS.map((name) => (
+							<option key={name} value={name}>
+								{name}
+							</option>
+						))}
+					</select>
+				</label>
 				{loadButton("現在のゲームを読み込む", currentRun)}
 				{loadButton("次のゲームを読み込む", nextRun)}
+				<Typeahead
+					runs={runs}
+					disabled={locked}
+					buttonLabel='読み込む'
+					onSelect={load}
+				/>
 			</Selection>
-			<Typeahead runs={runs} buttonLabel='読み込む' onSelect={load} />
 			{run ? (
-				<RunInfo
-					run={run}
-					label={edited ? "ゲーム画面に表示中・編集済み" : "ゲーム画面に表示中"}
-				/>
+				<>
+					<Status editing={editing}>
+						{editing
+							? "編集中 (保存するまで反映されません)"
+							: `ゲーム画面に表示中 (#${run.index})${edited ? "・編集済み" : ""}`}
+					</Status>
+					<RunForm
+						run={run}
+						audio={audio}
+						edited={edited}
+						editing={editing}
+						onEditingChange={onEditingChange}
+						onSave={async (changes) => {
+							if (changes.run) {
+								await nodecg.sendMessage("editRun", changes.run);
+							}
+							if (changes.audio) {
+								await nodecg.sendMessage("studio:setAudio", {
+									studio,
+									audio: changes.audio,
+								});
+							}
+						}}
+						onDiscardEdit={discardEdit}
+					/>
+				</>
 			) : (
-				<div style={{placeSelf: "center"}}>ゲームが選ばれていません</div>
-			)}
-			<EditControls>
-				<ColoredButton
-					color={pink}
-					ButtonProps={{
-						disabled: !run,
-						onClick: () => setEditing(run),
-					}}
-				>
-					編集
-				</ColoredButton>
-				<ColoredButton
-					color={green}
-					ButtonProps={{disabled: !edited, onClick: discardEdit}}
-				>
-					再読み込み
-				</ColoredButton>
-			</EditControls>
-			{editing && (
-				<EditRun
-					defaultValue={editing}
-					audio={{
-						value: audio,
-						onChange: (audio) =>
-							nodecg.sendMessage("studio:setAudio", {studio, audio}),
-						onApplyPreset: () =>
-							nodecg.sendMessage("studio:applyAudioPreset", {studio}),
-					}}
-					onSave={(run) => nodecg.sendMessage("editRun", run)}
-					onFinish={() => setEditing(undefined)}
-				/>
+				<div style={{gridRow: "2 / -1", placeSelf: "center"}}>
+					ゲームが選ばれていません
+				</div>
 			)}
 		</Container>
 	);
