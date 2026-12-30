@@ -1,4 +1,5 @@
-import {blue} from "@mui/material/colors";
+import Button from "@mui/material/Button";
+import TextField from "@mui/material/TextField";
 import {styled} from "@mui/material/styles";
 import {FC} from "react";
 import {LAYOUTS} from "../../../../extension/lib/layouts";
@@ -11,22 +12,21 @@ import {
 } from "../../../studio";
 import {useProgress, useRuns} from "../../../runs";
 import {useReplicant} from "../../../use-replicant";
-import {BorderedBox} from "../lib/bordered-box";
-import {ColoredButton} from "../lib/colored-button";
 import {RunForm} from "./run-form";
 import {Typeahead} from "../schedule/typeahead";
 
-const Container = styled(BorderedBox)({
-	padding: "16px",
+const Container = styled("div")({
 	minHeight: 0,
 	display: "grid",
 	gridTemplateRows: "auto minmax(0, 1fr)",
-	gridGap: "12px",
+	gridGap: "24px",
 });
 
 const Selection = styled("div")({
+	paddingBottom: "16px",
+	borderBottom: "1px solid #bdbdbd",
 	display: "grid",
-	gridTemplateColumns: "auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr)",
+	gridTemplateColumns: "160px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr)",
 	gridGap: "12px",
 	alignItems: "center",
 });
@@ -66,20 +66,19 @@ export const StudioRun: FC<{
 	};
 
 	const loadButton = (label: string, target: Run | undefined) => (
-		<ColoredButton
-			color={blue}
-			ButtonProps={{
-				disabled: locked || !target,
-				title: target?.title,
-				style: {minWidth: 0},
-				onClick: () => target && load(target),
-			}}
+		<Button
+			variant='outlined'
+			disabled={locked || !target}
+			title={target?.title}
+			style={{minWidth: 0}}
+			onClick={() => target && load(target)}
 		>
 			<span style={{minWidth: 0}}>
 				<div>{label}</div>
 				<div
 					style={{
 						fontSize: 12,
+						whiteSpace: "nowrap",
 						overflow: "hidden",
 						textOverflow: "ellipsis",
 					}}
@@ -87,7 +86,7 @@ export const StudioRun: FC<{
 					{target ? `#${target.index} ${target.title}` : "ゲームがありません"}
 				</div>
 			</span>
-		</ColoredButton>
+		</Button>
 	);
 
 	const discardEdit = () => {
@@ -104,25 +103,25 @@ export const StudioRun: FC<{
 	return (
 		<Container>
 			<Selection>
-				<label>
-					レイアウト{" "}
-					<select
-						value={layout}
-						style={{height: 32}}
-						onChange={(e) => {
-							nodecg.sendMessage("studio:setLayout", {
-								studio,
-								layout: e.currentTarget.value,
-							});
-						}}
-					>
-						{LAYOUTS.map((name) => (
-							<option key={name} value={name}>
-								{name}
-							</option>
-						))}
-					</select>
-				</label>
+				<TextField
+					select
+					size='small'
+					label='レイアウト'
+					value={layout}
+					slotProps={{select: {native: true}}}
+					onChange={(e) => {
+						nodecg.sendMessage("studio:setLayout", {
+							studio,
+							layout: e.target.value,
+						});
+					}}
+				>
+					{LAYOUTS.map((name) => (
+						<option key={name} value={name}>
+							{name}
+						</option>
+					))}
+				</TextField>
 				{loadButton("現在のゲームを読み込む", currentRun)}
 				{loadButton("次のゲームを読み込む", nextRun)}
 				<Typeahead
