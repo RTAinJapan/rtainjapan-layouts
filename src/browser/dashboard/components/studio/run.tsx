@@ -1,4 +1,4 @@
-import {blue, grey, orange} from "@mui/material/colors";
+import {blue} from "@mui/material/colors";
 import {styled} from "@mui/material/styles";
 import {FC} from "react";
 import {LAYOUTS} from "../../../../extension/lib/layouts";
@@ -20,7 +20,7 @@ const Container = styled(BorderedBox)({
 	padding: "16px",
 	minHeight: 0,
 	display: "grid",
-	gridTemplateRows: "auto auto minmax(0, 1fr)",
+	gridTemplateRows: "auto minmax(0, 1fr)",
 	gridGap: "12px",
 });
 
@@ -30,13 +30,6 @@ const Selection = styled("div")({
 	gridGap: "12px",
 	alignItems: "center",
 });
-
-const Status = styled("div")<{editing: boolean}>(({editing}) => ({
-	padding: "4px",
-	textAlign: "center",
-	borderRadius: "4px",
-	background: editing ? orange[100] : grey[100],
-}));
 
 /** スタジオのゲーム画面に出すレイアウトとゲームを選ぶ欄 */
 export const StudioRun: FC<{
@@ -140,36 +133,27 @@ export const StudioRun: FC<{
 				/>
 			</Selection>
 			{run ? (
-				<>
-					<Status editing={editing}>
-						{editing
-							? "編集中 (保存するまで反映されません)"
-							: `ゲーム画面に表示中 (#${run.index})${edited ? "・編集済み" : ""}`}
-					</Status>
-					<RunForm
-						run={run}
-						audio={audio}
-						edited={edited}
-						editing={editing}
-						onEditingChange={onEditingChange}
-						onSave={async (changes) => {
-							if (changes.run) {
-								await nodecg.sendMessage("editRun", changes.run);
-							}
-							if (changes.audio) {
-								await nodecg.sendMessage("studio:setAudio", {
-									studio,
-									audio: changes.audio,
-								});
-							}
-						}}
-						onDiscardEdit={discardEdit}
-					/>
-				</>
+				<RunForm
+					run={run}
+					audio={audio}
+					edited={edited}
+					editing={editing}
+					onEditingChange={onEditingChange}
+					onSave={async (changes) => {
+						if (changes.run) {
+							await nodecg.sendMessage("editRun", changes.run);
+						}
+						if (changes.audio) {
+							await nodecg.sendMessage("studio:setAudio", {
+								studio,
+								audio: changes.audio,
+							});
+						}
+					}}
+					onDiscardEdit={discardEdit}
+				/>
 			) : (
-				<div style={{gridRow: "2 / -1", placeSelf: "center"}}>
-					ゲームが選ばれていません
-				</div>
+				<div style={{placeSelf: "center"}}>ゲームが選ばれていません</div>
 			)}
 		</Container>
 	);
