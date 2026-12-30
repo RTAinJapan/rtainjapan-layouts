@@ -6,6 +6,7 @@ import Undo from "@mui/icons-material/Undo";
 import {styled} from "@mui/material/styles";
 import {FC, useState} from "react";
 import {Timer} from "../../../../nodecg/replicants";
+import {useStudioId} from "../../../studio";
 import {ColoredButton} from "../lib/colored-button";
 import {EditTimeModal} from "./edit";
 
@@ -58,6 +59,7 @@ type Props = {
 };
 
 export const Runner: FC<Props> = (props) => {
+	const studio = useStudioId();
 	const [isModalOpened, setIsModalOpened] = useState(false);
 
 	if (!props.runner) {
@@ -92,6 +94,7 @@ export const Runner: FC<Props> = (props) => {
 								fullWidth: true,
 								onClick: () => {
 									nodecg.sendMessage("completeRunner", {
+										studio,
 										index: props.index,
 										forfeit: false,
 									});
@@ -109,7 +112,10 @@ export const Runner: FC<Props> = (props) => {
 							ButtonProps={{
 								fullWidth: true,
 								onClick: () => {
-									nodecg.sendMessage("resumeRunner", props.index);
+									nodecg.sendMessage("resumeRunner", {
+										studio,
+										index: props.index,
+									});
 								},
 								disabled: timerIsZero,
 							}}
@@ -125,6 +131,7 @@ export const Runner: FC<Props> = (props) => {
 								fullWidth: true,
 								onClick: () => {
 									nodecg.sendMessage("completeRunner", {
+										studio,
 										index: props.index,
 										forfeit: true,
 									});
@@ -156,6 +163,7 @@ export const Runner: FC<Props> = (props) => {
 					onFinish={(value?: string) => {
 						if (value) {
 							nodecg.sendMessage("editTime", {
+								studio,
 								index: props.index,
 								newTime: value,
 							});

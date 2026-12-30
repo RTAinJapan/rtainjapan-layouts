@@ -1,5 +1,5 @@
 import {ThinText} from "../lib/text";
-import {useCurrentRun} from "../lib/hooks";
+import {useStudioRun} from "../../../studio";
 import {Divider} from "../lib/divider";
 import {FitText} from "../lib/fit-text";
 import {CSSProperties} from "react";
@@ -30,7 +30,7 @@ const InfoCell = (props: CellProps) => {
 };
 
 export const HorizontalGameInfo = (props: {style?: CSSProperties}) => {
-	const currentRun = useCurrentRun();
+	const currentRun = useStudioRun();
 	return (
 		<div
 			style={{

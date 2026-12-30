@@ -187,13 +187,13 @@ export const finishedTimer = {
 	],
 };
 
-// game.html?layout=X を撮るときの timer 状態セット。screenshot-graphics.ts は
+// ゲーム画面を撮るときの timer 状態セット。screenshot-graphics.ts は
 // game-scene の全 layout についてこの2状態を撮影し、graphics/ 直下に
-//   game--layout-<layout>-<label>.png
+//   game-<layout>-<label>.png
 // として出力する。
 export const gameSceneStates: Array<{
 	label: string;
-	timer: Record<string, unknown>;
+	timer: typeof startTimer | typeof finishedTimer;
 }> = [
 	{label: "start", timer: startTimer},
 	{label: "finished", timer: finishedTimer},
@@ -218,10 +218,28 @@ const sampleNextRun = {
 	completedChecklist: [],
 };
 
+const stoppedTime = {raw: 0, minutes: 0, seconds: 0, formatted: "0:00:00"};
+
+// スタジオのゲーム画面。撮影では layout / run / timer を差し替えて使う
+export const sampleStudio = {
+	layout: "16x9-1",
+	run: sampleRun,
+	timer: startTimer,
+	audio: {runners: [], commentators: [], games: []},
+};
+
 const now = Date.now();
 
 // 最終的にできあがるreplicant全体
 export const fixtures: Record<string, unknown> = {
+	"studio:A": sampleStudio,
+	// 別のスタジオで次のゲームを準備している状態
+	"studio:B": {
+		...sampleStudio,
+		layout: "4x3-1",
+		run: sampleNextRun,
+		timer: {...startTimer, ...stoppedTime, timerState: "Stopped"},
+	},
 	"current-run": sampleRun,
 	"next-run": sampleNextRun,
 	schedule: [
@@ -237,7 +255,6 @@ export const fixtures: Record<string, unknown> = {
 			englishTitle: "Last Sample Game",
 		},
 	],
-	timer: startTimer,
 	runners: ["speedy_taro", "ranner_jiro", "next_runner_1"],
 	"camera-name": {title: "サンプルカメラ", name: "サンプルカメラ表示"},
 	"camera-state": "small",
@@ -358,10 +375,9 @@ export const graphics: Array<{
 	file: string;
 	width: number;
 	height: number;
-	variations?: string[];
 }> = [
 	{file: "break.html", width: 1920, height: 1030},
-	{file: "game.html", width: 1920, height: 1030, variations: []},
+	{file: "game.html", width: 1920, height: 1030},
 	{file: "omnibar.html", width: 1920, height: 50},
 	{file: "countdown.html", width: 1920, height: 1080},
 	{file: "camera.html", width: 1920, height: 1080},

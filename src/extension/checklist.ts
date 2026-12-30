@@ -1,9 +1,10 @@
 import {klona as clone} from "klona/json";
 import {NodeCG} from "./nodecg";
+import type {Studios} from "./studio";
 import {v4 as uuid} from "uuid";
 import {Run} from "../nodecg/generated/schedule";
 
-export const checklist = (nodecg: NodeCG) => {
+export const checklist = (nodecg: NodeCG, studios: Studios) => {
 	const log = new nodecg.Logger("checklist");
 	const checklistRep = nodecg.Replicant("checklist");
 	const scheduleRep = nodecg.Replicant("schedule");
@@ -54,18 +55,17 @@ export const checklist = (nodecg: NodeCG) => {
 			(run) => run.pk === payload.runPk,
 		);
 
-		if (payload.checked) {
-			scheduleRun && complete(scheduleRun, payload.checkPk);
-			currentRunRep.value?.pk === payload.runPk &&
-				complete(currentRunRep.value, payload.checkPk);
-			nextRunRep.value?.pk === payload.runPk &&
-				complete(nextRunRep.value, payload.checkPk);
-		} else {
-			scheduleRun && uncomplete(scheduleRun, payload.checkPk);
-			currentRunRep.value?.pk === payload.runPk &&
-				uncomplete(currentRunRep.value, payload.checkPk);
-			nextRunRep.value?.pk === payload.runPk &&
-				uncomplete(nextRunRep.value, payload.checkPk);
+		const apply = payload.checked ? complete : uncomplete;
+		const copies = [
+			scheduleRun,
+			currentRunRep.value,
+			nextRunRep.value,
+			...studios.map(({rep}) => rep.value?.run),
+		];
+		for (const run of copies) {
+			if (run?.pk === payload.runPk) {
+				apply(run, payload.checkPk);
+			}
 		}
 	};
 

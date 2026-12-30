@@ -6,9 +6,9 @@ import Modal from "@mui/material/Modal";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import TypoGraphy from "@mui/material/Typography";
-import React, {FC, useCallback, useEffect, useState} from "react";
+import React, {FC, useCallback, useState} from "react";
 import {createTheme, styled, ThemeProvider} from "@mui/material/styles";
-import {Commentator, Run, Runner} from "../../../../nodecg/replicants";
+import {Commentator, Run, Runner, Studio} from "../../../../nodecg/replicants";
 import {useReplicant} from "../../../use-replicant";
 import MuiSwitch from "@mui/material/Switch";
 import VideocamIcon from "@mui/icons-material/Videocam";
@@ -49,7 +49,9 @@ const RunnerRow = styled("div")({
 // 列: 名前 / Twitch / Twitter / YouTube (4×等幅) / カメラ / 並べ替え / マイク / ゲーム音
 // 並べ替えは人物情報側の操作なのでオーディオ列の左に置く。
 // 解説行はカメラ・ゲーム音ch のセルを空 div で埋めて縦位置を揃える。
-const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px 44px 215px 215px";
+// マイク / ゲーム音の列は、割り当てを編集できるときだけ出す。
+const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px 44px";
+const AUDIO_GRID_COLUMNS = "215px 215px";
 
 // 走者=青枠 / 解説=緑枠の枠線色 (パステル寄りの淡い色)
 const ACCENT_RUNNER = "#90caf9";
@@ -57,10 +59,12 @@ const ACCENT_COMMENTATOR = "#a5d6a7";
 
 // 各人の情報を Paper で囲って 1 行の塊を明確にする。accent で枠色を出し分ける。
 const PersonRow = styled(Paper, {
-	shouldForwardProp: (prop) => prop !== "accent",
-})<{accent: string}>(({accent}) => ({
+	shouldForwardProp: (prop) => prop !== "accent" && prop !== "audio",
+})<{accent: string; audio: boolean}>(({accent, audio}) => ({
 	display: "grid",
-	gridTemplateColumns: PERSON_GRID_COLUMNS,
+	gridTemplateColumns: audio
+		? `${PERSON_GRID_COLUMNS} ${AUDIO_GRID_COLUMNS}`
+		: PERSON_GRID_COLUMNS,
 	gap: "8px",
 	alignItems: "center",
 	padding: "8px",
@@ -86,8 +90,15 @@ const Switch: React.FC<{defaultValue: boolean; onChange: Function}> = (
 };
 
 interface Props {
-	edit: "current" | "next" | undefined;
 	defaultValue: Run;
+	// WING のマイク・ゲーム音の割り当て。渡さなければ割り当ての欄を出さない。
+	// 選んだ時点で反映される (「更新」を待たない)
+	audio?: {
+		value: Studio["audio"] | null;
+		onChange(value: Studio["audio"]): void;
+		onApplyPreset(): void;
+	};
+	onSave(run: Run): Promise<void>;
 	onFinish(): void;
 }
 
@@ -111,22 +122,8 @@ const theme = createTheme({
 	},
 });
 
-const assignmentRep = nodecg.Replicant("audio-assignment");
-
 // 値は `ch/25` `aux/1` のようなストリップ。null は未割当
 type Strip = string | null;
-type AudioSlot = {
-	deck: "A" | "B" | null;
-	runners: Strip[];
-	commentators: Strip[];
-	games: Strip[];
-};
-const emptySlot = (): AudioSlot => ({
-	deck: null,
-	runners: [],
-	commentators: [],
-	games: [],
-});
 
 // ---- チャンネルを名前で選ぶための一覧 ----
 //
@@ -229,23 +226,7 @@ const AudioChannelSelect: FC<{
 	);
 };
 
-// audio-assignment の current/next スロットを読み書きするフック。
-// 走者/解説の行に統合された ch 入力と、上部の卓セレクターから共有する。
-const useAudioSlot = (edit: "current" | "next" | undefined) => {
-	const config = useReplicant("audio-config");
-	const decks = config?.decks;
-	const assignment = useReplicant("audio-assignment");
-	const slot = edit ? assignment?.[edit] : undefined;
-	const writeSlot = (patch: Partial<AudioSlot>) => {
-		if (!edit) return;
-		const cur = assignment ?? {};
-		const base = cur[edit] ?? emptySlot();
-		assignmentRep.value = {...cur, [edit]: {...base, ...patch}};
-	};
-	return {decks, slot, writeSlot};
-};
-
-export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
+export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 	const [run, setRun] = useState(() => cloneDeep(defaultValue));
 
 	const updateRunnerInfo = <T extends keyof Runner>(
@@ -316,42 +297,17 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 		});
 	}, []);
 
-	const updateClicked = useCallback(async () => {
-		if (run) {
-			await nodecg.sendMessage("modifyRun", run);
+	const updateClicked = async () => {
+		try {
+			await onSave(run);
 			onFinish();
+		} catch (error) {
+			// 編集している間に別のゲームへ移っていたときなど。入力は残しておく
+			alert(`更新できませんでした。\n${String(error)}`);
 		}
-	}, [run, onFinish]);
-
-	useEffect(() => {
-		if (edit) {
-			setRun(cloneDeep(defaultValue));
-		}
-	}, [edit, defaultValue]);
-
-	// --- オーディオ (WING ch) 割り当て。各人の行に統合して表示する ---
-	const {
-		decks: audioDecks,
-		slot: audioSlot,
-		writeSlot: writeAudioSlot,
-	} = useAudioSlot(edit);
-
-	const applyAudioDeck = (d: "A" | "B" | "") => {
-		if (d === "") {
-			writeAudioSlot({deck: null});
-			return;
-		}
-		const tmpl = audioDecks?.[d] ?? {runners: [], commentators: [], games: []};
-		writeAudioSlot({
-			deck: d,
-			runners: run.runners.map((_, i) => tmpl.runners?.[i] ?? null),
-			games: run.runners.map((_, i) => tmpl.games?.[i] ?? null),
-			commentators: run.commentators.map(
-				(_, i) => tmpl.commentators?.[i] ?? null,
-			),
-		});
 	};
 
+	// --- オーディオ (WING ch) 割り当て。各人の行に統合して表示する ---
 	const channelNames = useReplicant("audio-channel-names") ?? {};
 
 	// いまの割り当て。長さは走者・解説の人数に合わせ、足りない分は未割当 (null) で埋める
@@ -359,9 +315,9 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 		const fill = (arr: Strip[] | undefined, length: number) =>
 			Array.from({length}, (_, i) => arr?.[i] ?? null);
 		return {
-			runners: fill(audioSlot?.runners, run.runners.length),
-			commentators: fill(audioSlot?.commentators, run.commentators.length),
-			games: fill(audioSlot?.games, run.runners.length),
+			runners: fill(audio?.value?.runners, run.runners.length),
+			commentators: fill(audio?.value?.commentators, run.commentators.length),
+			games: fill(audio?.value?.games, run.runners.length),
 		};
 	};
 
@@ -396,7 +352,7 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 			}
 		}
 		next[kind][idx] = value;
-		writeAudioSlot(next);
+		audio?.onChange(next);
 	};
 
 	// そのストリップをいま使っている、自分以外の人
@@ -419,20 +375,21 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 	const audioChField = (
 		kind: "runners" | "commentators" | "games",
 		idx: number,
-	) => (
-		<AudioChannelSelect
-			label={kind === "games" ? "ゲーム音" : "マイク"}
-			kind={kind === "games" ? "game" : "mic"}
-			value={audioChannels()[kind][idx] ?? null}
-			names={channelNames}
-			usedBy={usedBy(kind, idx)}
-			onValue={(strip) => setAudioCh(kind, idx, strip)}
-		/>
-	);
+	) =>
+		audio && (
+			<AudioChannelSelect
+				label={kind === "games" ? "ゲーム音" : "マイク"}
+				kind={kind === "games" ? "game" : "mic"}
+				value={audioChannels()[kind][idx] ?? null}
+				names={channelNames}
+				usedBy={usedBy(kind, idx)}
+				onValue={(strip) => setAudioCh(kind, idx, strip)}
+			/>
+		);
 
 	return (
 		<ThemeProvider theme={theme}>
-			<Modal open={Boolean(edit)}>
+			<Modal open>
 				<Container>
 					<RunnerRow>
 						<TextField
@@ -475,47 +432,23 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 							}}
 						/>
 					</RunnerRow>
-					{/* オーディオ卓選択。ドロップダウンの左端をマイク ch 列に揃える。
-					    (Paper の枠 2px + padding 8px = 10px ぶん左右に padding を入れて
-					    各行の内側グリッドと列位置を一致させる) */}
-					{edit && (
-						<div
-							style={{
-								display: "grid",
-								gridTemplateColumns: PERSON_GRID_COLUMNS,
-								gap: 8,
-								alignItems: "center",
-								padding: "0 10px",
-								boxSizing: "border-box",
-							}}
+					{audio && (
+						<Button
+							size='small'
+							style={{justifySelf: "end"}}
+							onClick={audio.onApplyPreset}
 						>
-							<div
-								style={{
-									gridColumn: "1 / 7",
-									display: "flex",
-									justifyContent: "flex-end",
-									alignItems: "center",
-									gap: 8,
-								}}
-							>
-								<TypoGraphy variant='body2'>卓プリセット:</TypoGraphy>
-							</div>
-							<select
-								value={audioSlot?.deck ?? ""}
-								style={{gridColumn: "7 / 8", width: "100%"}}
-								onChange={(e) =>
-									applyAudioDeck(e.currentTarget.value as "A" | "B" | "")
-								}
-							>
-								<option value=''>（未選択）</option>
-								<option value='A'>A卓</option>
-								<option value='B'>B卓</option>
-							</select>
-						</div>
+							マイク・ゲーム音をプリセットに戻す
+						</Button>
 					)}
 					{run.runners.map((runner, index) => {
 						return (
-							<PersonRow key={runner.pk} accent={ACCENT_RUNNER} elevation={0}>
+							<PersonRow
+								key={runner.pk}
+								accent={ACCENT_RUNNER}
+								audio={Boolean(audio)}
+								elevation={0}
+							>
 								<TextField
 									label={`走者${index + 1} 名前`}
 									value={runner.name}
@@ -609,7 +542,12 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 							name: "",
 						};
 						return (
-							<PersonRow key={index} accent={ACCENT_COMMENTATOR} elevation={0}>
+							<PersonRow
+								key={index}
+								accent={ACCENT_COMMENTATOR}
+								audio={Boolean(audio)}
+								elevation={0}
+							>
 								<TextField
 									label={`解説${index + 1} 名前`}
 									value={commentator.name ?? ""}
@@ -684,7 +622,7 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 								{/* 解説不在でもマイク欄は常に表示し、走者と縦位置を揃える */}
 								{audioChField("commentators", index)}
 								{/* ゲーム音の列は解説に無いので空セル */}
-								<div />
+								{audio && <div />}
 							</PersonRow>
 						);
 					})}

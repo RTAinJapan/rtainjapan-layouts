@@ -1,164 +1,168 @@
-import {pink, purple, green, grey} from "@mui/material/colors";
+import {grey, green, pink, purple} from "@mui/material/colors";
 import ArrowBack from "@mui/icons-material/ArrowBack";
 import ArrowForward from "@mui/icons-material/ArrowForward";
 import {styled} from "@mui/material/styles";
 import {FC, useState} from "react";
-import {useCurrentRun} from "../../../graphics/components/lib/hooks";
+import {Run} from "../../../../nodecg/replicants";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
 import {ColoredButton} from "../lib/colored-button";
 import {EditRun} from "./edit";
-import {RunInfo} from "./run-info";
 import {Typeahead} from "./typeahead";
 
+// 待機画面 (break.html / setup-counter.html) に出すゲームを進める欄。
+// ゲーム画面に出すゲームはスタジオごとに選ぶ (components/studio)。
+
 const Container = styled(BorderedBox)({
-	height: "calc(100vh - 32px)",
 	padding: "16px",
 	display: "grid",
-	gridTemplateRows: "auto 1fr",
-	gridGap: "12px",
+	gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+	gridGap: "12px 16px",
+	alignItems: "start",
+});
+
+const Title = styled("div")({
+	gridColumn: "1 / -1",
+	fontWeight: "bold",
 });
 
 const SelectionContainer = styled("div")({
+	gridColumn: "1 / -1",
 	display: "grid",
 	gridTemplateColumns: "1fr 50% 1fr",
 	gridGap: "8px",
 });
 
-const RunInfoContainer = styled("div")({
+const Row = styled("div")({
+	minWidth: 0,
 	display: "grid",
-	gridTemplateColumns: "1fr 0px 1fr",
-	gridGap: "16px",
+	gridGap: "4px",
 });
 
-const Divider = styled("div")({
-	borderLeft: "1px dashed black",
+const Ellipsis = styled("div")({
+	whiteSpace: "nowrap",
+	overflow: "hidden",
+	textOverflow: "ellipsis",
 });
 
-const EditControls = styled("div")({
+const Buttons = styled("div")({
 	display: "grid",
 	gridTemplateColumns: "repeat(2, 1fr)",
-	gridGap: "16px",
+	gridGap: "8px",
 });
 
-// 閉幕表示中は右パネル全体を閉幕用表示に切り替える (最終ゲームの情報は出さない)。
+// 閉幕表示中は、最終ゲームの情報の代わりに出す
 const EndingDisplay = styled("div")({
-	display: "grid",
-	placeContent: "center",
-	justifyItems: "center",
-	gap: "16px",
+	gridColumn: "1 / -1",
 	textAlign: "center",
-});
-
-// タイトルは左 (タイマー欄の「全ゲーム完了」) とフォントサイズを合わせる。
-const EndingTitle = styled("div")({
-	fontSize: "40px",
-	fontWeight: "bold",
-});
-
-// 補足は少し小さめのキャプション表示。
-const EndingHint = styled("div")({
-	fontSize: "14px",
 	color: grey[600],
 });
 
-const moveNextRun = () => {
-	nodecg.sendMessage("nextRun");
-};
+type Deck = "current" | "next";
 
-const movePreviousRun = () => {
-	nodecg.sendMessage("previousRun");
-};
-
-const refreshCurrentRun = () => {
-	if (confirm("編集した内容は破棄されます。現在のゲームを更新しますか？")) {
-		nodecg.sendMessage("refreshRun", "current");
+const refreshRun = (deck: Deck) => {
+	if (confirm("編集した内容は破棄されます。ゲームを再読み込みしますか？")) {
+		nodecg.sendMessage("refreshRun", deck);
 	}
 };
 
-const refreshNextRun = () => {
-	if (confirm("編集した内容は破棄されます。次のゲームを更新しますか？")) {
-		nodecg.sendMessage("refreshRun", "next");
-	}
-};
+const RunRow: FC<{label: string; run: Run; deck: Deck; onEdit(): void}> = ({
+	label,
+	run,
+	deck,
+	onEdit,
+}) => (
+	<Row>
+		<Ellipsis style={{fontSize: 12, color: grey[700]}}>
+			{label} (#{run.index})
+		</Ellipsis>
+		<Ellipsis title={run.title}>{run.title}</Ellipsis>
+		<Ellipsis style={{fontSize: 13}}>
+			{run.category} - {run.runners.map((r) => r.name).join(", ")}
+		</Ellipsis>
+		<Buttons>
+			<ColoredButton
+				color={pink}
+				ButtonProps={{size: "small", onClick: onEdit}}
+			>
+				編集
+			</ColoredButton>
+			<ColoredButton
+				color={green}
+				ButtonProps={{size: "small", onClick: () => refreshRun(deck)}}
+			>
+				再読み込み
+			</ColoredButton>
+		</Buttons>
+	</Row>
+);
 
 export const Schedule: FC = () => {
-	const currentRun = useCurrentRun();
+	const currentRun = useReplicant("current-run");
 	const nextRun = useReplicant("next-run");
-	const [editting, setEditting] = useState<"current" | "next">();
 	const schedule = useReplicant("schedule");
-	const timer = useReplicant("timer");
 	const ending = useReplicant("ending");
+	const [editing, setEditing] = useState<Run>();
 
-	if (!timer || !schedule) {
+	if (!schedule) {
 		return null;
 	}
 
-	const disablePrevNextButtons = timer.timerState === "Running";
-
-	const edittingRun = editting === "current" ? currentRun : nextRun;
-
 	return (
 		<Container>
+			<Title>待機画面</Title>
 			<SelectionContainer>
 				<ColoredButton
 					color={purple}
-					ButtonProps={{
-						onClick: movePreviousRun,
-						disabled: disablePrevNextButtons,
-					}}
+					ButtonProps={{onClick: () => nodecg.sendMessage("previousRun")}}
 				>
 					<ArrowBack />前
 				</ColoredButton>
-				<Typeahead disabled={disablePrevNextButtons} runs={schedule} />
+				<Typeahead
+					runs={schedule}
+					buttonLabel='スキップ'
+					onSelect={(run) =>
+						nodecg.sendMessage("setCurrentRunByIndex", run.index)
+					}
+				/>
 				<ColoredButton
 					color={purple}
 					ButtonProps={{
-						onClick: moveNextRun,
+						onClick: () => nodecg.sendMessage("nextRun"),
 						// 閉幕表示中は最後のゲームより先が無いので「次」を無効化する。
-						disabled: disablePrevNextButtons || !!ending,
+						disabled: Boolean(ending),
 					}}
 				>
 					次<ArrowForward />
 				</ColoredButton>
 			</SelectionContainer>
 			{ending ? (
-				<EndingDisplay>
-					<EndingTitle>全ゲーム完了</EndingTitle>
-					<EndingHint>「前」で最終ゲームに戻る</EndingHint>
-				</EndingDisplay>
+				<EndingDisplay>全ゲーム完了 (「前」で最終ゲームに戻る)</EndingDisplay>
 			) : (
-				<RunInfoContainer>
-					{currentRun && <RunInfo run={currentRun} label='現在のゲーム' />}
-					<Divider />
-					{nextRun && <RunInfo run={nextRun} label='次のゲーム' />}
-				</RunInfoContainer>
+				<>
+					{currentRun && (
+						<RunRow
+							label='現在のゲーム'
+							run={currentRun}
+							deck='current'
+							onEdit={() => setEditing(currentRun)}
+						/>
+					)}
+					{nextRun && (
+						<RunRow
+							label='次のゲーム'
+							run={nextRun}
+							deck='next'
+							onEdit={() => setEditing(nextRun)}
+						/>
+					)}
+				</>
 			)}
-			<EditControls>
-				<ColoredButton
-					color={pink}
-					ButtonProps={{onClick: () => setEditting("current")}}
-				>
-					編集：現在のゲーム
-				</ColoredButton>
-				<ColoredButton
-					color={pink}
-					ButtonProps={{onClick: () => setEditting("next")}}
-				>
-					編集：次のゲーム
-				</ColoredButton>
-				<ColoredButton color={green} ButtonProps={{onClick: refreshCurrentRun}}>
-					現在のゲームを再読み込み
-				</ColoredButton>
-				<ColoredButton color={green} ButtonProps={{onClick: refreshNextRun}}>
-					次のゲームを再読み込み
-				</ColoredButton>
-			</EditControls>
-			{edittingRun && (
+			{editing && (
 				<EditRun
-					edit={editting}
-					defaultValue={edittingRun}
-					onFinish={() => setEditting(undefined)}
+					defaultValue={editing}
+					onSave={(run) => nodecg.sendMessage("modifyRun", run)}
+					onFinish={() => setEditing(undefined)}
 				/>
 			)}
 		</Container>

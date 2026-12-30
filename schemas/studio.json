@@ -1,0 +1,86 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+	"type": "object",
+	"additionalProperties": false,
+	"description": "スタジオ 1 つ分のゲーム画面の状態。replicant は config の studios ごとに `studio:<id>` という名前で作る。",
+	"properties": {
+		"layout": {
+			"type": "string",
+			"description": "game-scene のレイアウト名 (src/extension/lib/layouts.ts)"
+		},
+		"run": {
+			"description": "このスタジオのゲーム画面に出す RTA。未選択なら null",
+			"oneOf": [
+				{
+					"type": "null"
+				},
+				{
+					"$ref": "lib/run.json"
+				}
+			]
+		},
+		"timer": {
+			"$ref": "lib/timer.json"
+		},
+		"audio": {
+			"$ref": "#/definitions/audioAssignment"
+		}
+	},
+	"required": ["layout", "run", "timer", "audio"],
+	"definitions": {
+		"stripOrNull": {
+			"type": ["string", "null"],
+			"pattern": "^(ch|aux)/[1-9][0-9]?$",
+			"description": "WING のストリップ。`ch/25` (チャンネル 1..40) か `aux/1` (aux 1..8)"
+		},
+		"audioAssignment": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"runners": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/stripOrNull"
+					},
+					"description": "runner index → マイクのストリップ (null = 未割当)"
+				},
+				"commentators": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/stripOrNull"
+					},
+					"description": "commentator index → マイクのストリップ (null = 未割当)"
+				},
+				"games": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/stripOrNull"
+					},
+					"description": "runner index → ゲーム音のストリップ (null = 未割当)"
+				}
+			},
+			"required": ["runners", "commentators", "games"],
+			"description": "このスタジオの WING ストリップ割り当て。runners/commentators はマイク、games はゲーム音。値は `ch/25` `aux/1` のようなストリップ、null = 未割当。"
+		}
+	},
+	"default": {
+		"layout": "4x3-1",
+		"run": null,
+		"timer": {
+			"raw": 0,
+			"hours": 0,
+			"minutes": 0,
+			"seconds": 0,
+			"formatted": "0:00:00",
+			"timestamp": 0,
+			"timerState": "Stopped",
+			"forfeit": false,
+			"results": [null, null, null, null]
+		},
+		"audio": {
+			"runners": [],
+			"commentators": [],
+			"games": []
+		}
+	}
+}

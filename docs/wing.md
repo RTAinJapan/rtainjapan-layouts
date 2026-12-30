@@ -15,33 +15,33 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 ## ファイル
 
-| ファイル                                             | 役割                                                                                                        |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `src/extension/wing.ts`                              | WING との通信と判定。`audio-active` / `audio-status` を更新                                                 |
-| `src/extension/wing-names.ts`                        | WING の各チャンネルの名前を読み、`audio-channel-names` を更新                                               |
-| `src/extension/schedule.ts` (`seekToNextRun`)        | 「次へ」で `audio-assignment` の next → current 繰り上げ                                                    |
-| `src/browser/dashboard/views/wing-audio.tsx`         | ダッシュボード「WING 連携」パネル。接続先・閾値・卓 (A/B) プリセットの設定。鉛筆で編集開始 → チェックで確定 |
-| `src/browser/dashboard/components/schedule/edit.tsx` | 「編集：現在/次のゲーム」モーダル内で、卓の選択と、走者・解説・ゲーム音のチャンネルを名前の一覧から選ぶ     |
-| `src/browser/graphics/components/lib/hooks.ts`       | `useAudioActive(kind, index)` / `useGameOnAir(index)`                                                       |
-| `src/browser/graphics/components/nameplate/`         | `glow` / `gameOnAir` を受けてアイコンを光らせる                                                             |
-| `schemas/audio-*.json`                               | replicant のスキーマ (型は `npm run schema-types` で生成)                                                   |
+| ファイル                                             | 役割                                                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/extension/wing.ts`                              | WING との通信と判定。`audio-active` / `audio-status` を更新                                                      |
+| `src/extension/wing-names.ts`                        | WING の各チャンネルの名前を読み、`audio-channel-names` を更新                                                    |
+| `src/extension/studio.ts`                            | スタジオの割り当て (`studio:<id>` の `audio`) の書き込みと、プリセットの適用                                     |
+| `src/browser/dashboard/views/wing-audio.tsx`         | ダッシュボード「WING 連携」パネル。接続先・閾値・スタジオごとのプリセットの設定。鉛筆で編集開始 → チェックで確定 |
+| `src/browser/dashboard/components/schedule/edit.tsx` | スタジオの「編集」モーダル内で、走者・解説・ゲーム音のチャンネルを名前の一覧から選ぶ                             |
+| `src/browser/studio.tsx`                             | `useAudioActive(kind, index)` / `useGameOnAir(index)`                                                            |
+| `src/browser/graphics/components/nameplate/`         | `glow` / `gameOnAir` を受けてアイコンを光らせる                                                                  |
+| `schemas/audio-*.json`                               | replicant のスキーマ (型は `npm run schema-types` で生成)                                                        |
 
 ## Replicant
 
-| 名前                  | 永続           | 内容                                                                                                                                                                                                           |
-| --------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `audio-config`        | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、卓プリセット `decks.A/B` |
-| `audio-assignment`    | ○              | `current` / `next` それぞれ `{deck, runners[], commentators[], games[]}`。値は `ch/25` `aux/1` のようなストリップ、`null` = 未割当。index は run の runner / commentator の index に対応                       |
-| `audio-active`        | 起動時リセット | `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                   |
-| `audio-status`        | 起動時リセット | `{state, address, lastReceivedAt, connected, micCount}`。下記「接続とマイクの状態」を参照                                                                                                                      |
-| `audio-channel-names` | ○              | ストリップ (`ch/1`〜`ch/40`、`aux/1`〜`aux/8`) → 卓に表示されている名前。名前のないストリップは含めない。WING から 10 秒ごとに読み直す。応答がない間は最後に読めた内容を残す                                   |
+| 名前                     | 永続           | 内容                                                                                                                                                                                                                        |
+| ------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio-config`           | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、スタジオごとのプリセット `decks.<id>` |
+| `studio:<id>` の `audio` | ○              | スタジオごとの `{runners[], commentators[], games[]}`。値は `ch/25` `aux/1` のようなストリップ、`null` = 未割当。index は run の runner / commentator の index に対応                                                       |
+| `audio-active`           | 起動時リセット | スタジオの id → `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                |
+| `audio-status`           | 起動時リセット | `{state, address, lastReceivedAt, connected, micCount}`。下記「接続とマイクの状態」を参照                                                                                                                                   |
+| `audio-channel-names`    | ○              | ストリップ (`ch/1`〜`ch/40`、`aux/1`〜`aux/8`) → 卓に表示されている名前。名前のないストリップは含めない。WING から 10 秒ごとに読み直す。応答がない間は最後に読めた内容を残す                                                |
 
 ### 接続とマイクの状態 (`audio-status`)
 
-「WING 連携」パネルは、WING と通信できているか (接続) と、マイクのメーターが届いているか (マイク) を分けて表示する。割り当ては「次へ」で空になることがあり (下記「運用の流れ」)、空の間はメーターを要求しないので、メーターが届かないだけでは接続の障害とは言えない。
+「WING 連携」パネルは、WING と通信できているか (接続) と、マイクのメーターが届いているか (マイク) を分けて表示する。ゲームを読み込む前など、割り当てが空の間はメーターを要求しないので、メーターが届かないだけでは接続の障害とは言えない。
 
 - `connected`: TCP が確立済みで、直近 5 秒以内に WING から OSC の応答かメーターを受けていれば `true`。マイクの割り当てとは関係ない
-- `micCount`: 監視しているマイクの本数。`current` の runners と commentators のうち、有効なストリップを重複なしで数える (games は含めない)
+- `micCount`: 監視しているマイクの本数。全スタジオの runners と commentators のうち、有効なストリップを重複なしで数える (games は含めない)
 - `state`: `unconfigured` (IP 未設定) / `connecting` (IP は設定済みで、メーターを受信していない。接続できない・未割り当て・メーター未着のどれか) / `receiving` (接続OKで、割り当てがあり、メーターが届いている)
 - `lastReceivedAt`: 今の接続・今の割り当てでメーターを最後に受けた時刻。再接続したときと、監視するマイクが変わったときに `null` に戻す
 
@@ -53,24 +53,24 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 | マイクの表示      | 条件 (接続OKのとき)                                                                                                                       |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 未割り当て (黄)   | `micCount` が 0。「編集：現在のゲーム」で卓を選ぶ                                                                                         |
+| 未割り当て (黄)   | `micCount` が 0。スタジオにゲームを読み込む                                                                                               |
 | 受信中 (緑)       | `state` が `receiving`                                                                                                                    |
 | メーター未着 (赤) | `micCount` が 1 以上で `state` が `connecting`。Windows ファイアウォールで UDP の `meterRecvPort` (既定 14135) が塞がれていないか確認する |
 
 接続OKでないときは、マイクは割り当ての有無だけを出し、受信状態は「—」にする。
 
-卓プリセットの既定値: A 卓 走者 `ch/1`-`ch/4` / 解説 `ch/5`-`ch/6` / ゲーム `ch/25`-`ch/28`、B 卓 走者 `ch/13`-`ch/16` / 解説 `ch/17`-`ch/18` / ゲーム `ch/29`-`ch/32`。「WING 連携」パネルでは `ch/1, aux/2` のようにカンマ区切りで入力する (数字だけなら ch とみなす)。
+プリセットの既定値 (スタジオの id が `A` と `B` のとき): A 卓 走者 `ch/1`-`ch/4` / 解説 `ch/5`-`ch/6` / ゲーム `ch/25`-`ch/28`、B 卓 走者 `ch/13`-`ch/16` / 解説 `ch/17`-`ch/18` / ゲーム `ch/29`-`ch/32`。「WING 連携」パネルでは `ch/1, aux/2` のようにカンマ区切りで入力する (数字だけなら ch とみなす)。
 
 ## 運用の流れ
 
-1. イベント前: ダッシュボード「WING 連携」で WING の IP と卓プリセットを設定 (以後は触らない)
-2. 各 run のセットアップ時: 「編集：次のゲーム」で卓 (A/B) を選ぶとプリセットの ch が流し込まれる。席順どおりでないときは、人ごとにマイク・ゲーム音を選び直す
-3. 「次へ」で run が進むと `audio-assignment.next` が `current` に繰り上がり、`wing.ts` が監視するストリップを張り替える
-   - 「前へ」や任意ジャンプでは繰り上がらない (割り当ては手で直す)
+1. イベント前: ダッシュボード「WING 連携」で WING の IP とスタジオごとのプリセットを設定 (以後は触らない)
+2. 配信担当ダッシュボードでスタジオにゲームを読み込むと、そのスタジオのプリセットの ch が割り当てられ、`wing.ts` が監視するストリップを張り替える。全スタジオの割り当てを同時に監視する
+3. 席順どおりでないときは、スタジオの「編集」で人ごとにマイク・ゲーム音を選び直す。「マイク・ゲーム音をプリセットに戻す」で割り当て直せる
+   - 待機画面の「前」「次」では割り当ては変わらない
 
 ### チャンネルを名前で選ぶ
 
-「編集：現在/次のゲーム」の各人の行にある「マイク」「ゲーム音」は、番号ではなく、卓に表示されている名前の一覧から選ぶ (例: `HS A3 (ch 3)`、`REMOTE A1 (aux 1)`)。変更は選んだ時点で反映される (「更新」は不要)。
+スタジオの「編集」の各人の行にある「マイク」「ゲーム音」は、番号ではなく、卓に表示されている名前の一覧から選ぶ (例: `HS A3 (ch 3)`、`REMOTE A1 (aux 1)`)。変更は選んだ時点で反映される (「更新」は不要)。
 
 - 一覧に出すのは ch 1〜40 と aux 1〜8
 - 名前は `wing-names.ts` が WING から読む (`/<ストリップ>/$name`、なければ `/<ストリップ>/name`。FW 2.0 の実機では `$name` に応答がなく `name` が使われる)。まだ読めていないストリップや名前のないストリップは `ch 7` `aux 3` のように番号で出る
@@ -115,7 +115,7 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 npx tsx src/extension/debug/fake-wing.ts
 ```
 
-起動したら、ダッシュボード「WING 連携」で接続先を `127.0.0.1` にする (ポートは既定のまま)。「接続」が「接続OK」になれば繋がっている。「マイク」は、「編集：現在のゲーム」で卓を選ぶと「受信中」になる。
+起動したら、ダッシュボード「WING 連携」で接続先を `127.0.0.1` にする (ポートは既定のまま)。「接続」が「接続OK」になれば繋がっている。「マイク」は、スタジオにゲームを読み込むと「受信中」になる。
 
 ### 接続とマイクの表示を確かめる
 
@@ -124,7 +124,7 @@ npx tsx src/extension/debug/fake-wing.ts
 | IP を空にする                                                                     | 未設定                  | —            |
 | 疑似サーバーを止めておく                                                          | 接続できません          | —            |
 | 起動して、割り当てを空にする                                                      | 接続OK                  | 未割り当て   |
-| 起動して、卓を選ぶ                                                                | 接続OK                  | 受信中       |
+| 起動して、ゲームを読み込む                                                        | 接続OK                  | 受信中       |
 | 割り当てたあと、空にする                                                          | 接続OK                  | 未割り当て   |
 | `--meter-port 19999` で起動し、メーターを届かなくする                             | 接続OK                  | メーター未着 |
 | 受信中に疑似サーバーを止め、もう一度起動する                                      | 接続できません → 接続OK | — → 受信中   |

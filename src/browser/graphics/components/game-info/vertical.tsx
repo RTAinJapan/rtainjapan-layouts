@@ -1,5 +1,5 @@
 import {ThinText} from "../lib/text";
-import {useCurrentRun} from "../lib/hooks";
+import {useStudioRun} from "../../../studio";
 import {Divider} from "../lib/divider";
 import {CSSProperties} from "react";
 import {FitText} from "../lib/fit-text";
@@ -38,7 +38,7 @@ export const VerticalGameInfo = ({
 	bg?: boolean;
 	style?: CSSProperties;
 }) => {
-	const currentRun = useCurrentRun();
+	const currentRun = useStudioRun();
 	return (
 		<div
 			style={{

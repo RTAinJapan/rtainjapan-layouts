@@ -1,4 +1,4 @@
-import {Tweets, Run, TweetsTemp} from "./replicants";
+import {Tweets, Run, Studio, TweetsTemp} from "./replicants";
 
 export type MessageMap = {
 	showTweet: {
@@ -21,12 +21,33 @@ export type MessageMap = {
 	"spotify:login": {result: string};
 	discardTweet: {data: string};
 	selectTweet: {data: string};
-	completeRunner: {data: {index: number; forfeit: boolean}};
-	resumeRunner: {data: number};
-	editTime: {data: {index: number | "master"; newTime: string}};
-	startTimer: {data?: false};
-	stopTimer: {};
-	resetTimer: {};
+	// スタジオのタイマー。studio は config の studios の id
+	completeRunner: {data: {studio: string; index: number; forfeit: boolean}};
+	resumeRunner: {data: {studio: string; index: number}};
+	editTime: {
+		data: {studio: string; index: number | "master"; newTime: string};
+	};
+	startTimer: {data: {studio: string}};
+	stopTimer: {data: {studio: string}};
+	resetTimer: {data: {studio: string}};
+	// スタジオのゲーム画面
+	// source: 待機画面の現在 / 次のゲーム (編集した内容も含む)、またはスケジュールの RTA の pk
+	"studio:loadRun": {
+		data: {studio: string; source: "current" | "next" | number};
+		error: string;
+	};
+	"studio:refreshRun": {data: {studio: string}; error: string};
+	"studio:modifyRun": {data: {studio: string; run: Run}; error: string};
+	"studio:setLayout": {
+		data: {studio: string; layout: string};
+		error: string;
+	};
+	"studio:setAudio": {
+		data: {studio: string; audio: Studio["audio"]};
+		error: string;
+	};
+	"studio:applyAudioPreset": {data: {studio: string}; error: string};
+	// 待機画面に出す RTA (current-run / next-run)
 	setCurrentRunByIndex: {data: number};
 	nextRun: {};
 	previousRun: {};

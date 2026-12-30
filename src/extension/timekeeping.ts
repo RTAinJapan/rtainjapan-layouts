@@ -1,17 +1,16 @@
 import {setInterval, clearInterval} from "node:timers";
 import {increment, newTimer, parseSeconds, setSeconds} from "./lib/timer";
 import {NodeCG} from "./nodecg";
+import type {Studios} from "./studio";
 
 const TRY_TICK_INTERVAL = 10;
 
-const getDefaultTimer = () => newTimer(0);
-
-export const timekeeping = (nodecg: NodeCG) => {
+/** スタジオ 1 つ分のタイマー */
+const createTimekeeper = (
+	nodecg: NodeCG,
+	studioRep: Studios[number]["rep"],
+) => {
 	const checklistRep = nodecg.Replicant("checklist");
-	const currentRunRep = nodecg.Replicant("current-run");
-	const timerRep = nodecg.Replicant("timer", {
-		defaultValue: getDefaultTimer(),
-	});
 
 	/**
 	 * The UNIX time when the timer incremented last time
@@ -30,12 +29,12 @@ export const timekeeping = (nodecg: NodeCG) => {
 	 * and can be easily extended to millisecond timer.
 	 */
 	const tryTick = () => {
-		if (!timerRep.value) {
+		if (!studioRep.value) {
 			return;
 		}
 		if (Date.now() - lastIncrement > 1000) {
 			lastIncrement += 1000;
-			increment(timerRep.value);
+			increment(studioRep.value.timer);
 		}
 	};
 
@@ -44,26 +43,26 @@ export const timekeeping = (nodecg: NodeCG) => {
 	 * @param force - Forces the timer to start again, even if already running.
 	 */
 	const start = (force = false) => {
-		if (!timerRep.value) {
+		if (!studioRep.value) {
 			return;
 		}
 		// Don't start if checklist is not completed
 		if (
 			!checklistRep.value ||
 			checklistRep.value.some(
-				(item) => !currentRunRep.value?.completedChecklist.includes(item.pk),
+				(item) => !studioRep.value?.run?.completedChecklist.includes(item.pk),
 			)
 		) {
 			return;
 		}
 
 		// Don't start the time if it's already running
-		if (!force && timerRep.value.timerState === "Running") {
+		if (!force && studioRep.value.timer.timerState === "Running") {
 			return;
 		}
 
 		clearInterval(tickInterval);
-		timerRep.value.timerState = "Running";
+		studioRep.value.timer.timerState = "Running";
 		lastIncrement = Date.now();
 		tickInterval = setInterval(tryTick, TRY_TICK_INTERVAL);
 	};
@@ -72,33 +71,33 @@ export const timekeeping = (nodecg: NodeCG) => {
 	 * Stops the timer.
 	 */
 	const stop = () => {
-		if (!timerRep.value) {
+		if (!studioRep.value) {
 			return;
 		}
 		clearInterval(tickInterval);
-		timerRep.value.timerState = "Stopped";
+		studioRep.value.timer.timerState = "Stopped";
 	};
 
 	/**
 	 * Stops and resets the timer, and clears the timer and results.
 	 */
 	const reset = () => {
-		if (!timerRep.value) {
+		if (!studioRep.value) {
 			return;
 		}
 		stop();
-		setSeconds(timerRep.value, 0);
-		timerRep.value.results = [null, null, null, null];
+		setSeconds(studioRep.value.timer, 0);
+		studioRep.value.timer.results = [null, null, null, null];
 	};
 
 	/**
 	 * Re-calculates the podium place for all runners.
 	 */
 	const recalcPlaces = () => {
-		if (!timerRep.value || !currentRunRep.value) {
+		if (!studioRep.value || !studioRep.value.run) {
 			return;
 		}
-		const finishedResults = timerRep.value.results
+		const finishedResults = studioRep.value.timer.results
 			.filter((result) => {
 				if (result) {
 					result.place = 0;
@@ -122,24 +121,22 @@ export const timekeeping = (nodecg: NodeCG) => {
 			r.place = index + 1;
 		});
 
-		if (currentRunRep.value.runners === undefined) {
+		if (studioRep.value.run.runners === undefined) {
 			return;
 		}
 
 		// 全ての走者のresultが入ってるかをチェックし、入ってたらマスタータイマーを止める
 		// 名前が入ってない走者は無視する
-		const allRunnersFinished = currentRunRep.value.runners.every(
+		const allRunnersFinished = studioRep.value.run.runners.every(
 			(runner, index) =>
-				Boolean(
-					!runner.name || (timerRep.value && timerRep.value.results[index]),
-				),
+				Boolean(!runner.name || studioRep.value?.timer.results[index]),
 		);
-		const onSlotRunnersAreFinished = timerRep.value.results.every(
+		const onSlotRunnersAreFinished = studioRep.value.timer.results.every(
 			(result) => result !== null,
 		);
 		if (allRunnersFinished || onSlotRunnersAreFinished) {
 			stop();
-			timerRep.value.timerState = "Finished";
+			studioRep.value.timer.timerState = "Finished";
 		}
 	};
 
@@ -149,13 +146,15 @@ export const timekeeping = (nodecg: NodeCG) => {
 	 * @param data.forfeit - Whether or not the runner forfeit.
 	 */
 	const completeRunner = (data: {index: number; forfeit: boolean}) => {
-		if (!timerRep.value) {
+		if (!studioRep.value) {
 			return;
 		}
-		if (!timerRep.value.results[data.index]) {
-			timerRep.value.results[data.index] = newTimer(timerRep.value.raw);
+		if (!studioRep.value.timer.results[data.index]) {
+			studioRep.value.timer.results[data.index] = newTimer(
+				studioRep.value.timer.raw,
+			);
 		}
-		const result = timerRep.value.results[data.index];
+		const result = studioRep.value.timer.results[data.index];
 		if (result) {
 			result["forfeit"] = data.forfeit;
 			recalcPlaces();
@@ -167,18 +166,21 @@ export const timekeeping = (nodecg: NodeCG) => {
 	 * @param index - The runner to modify.
 	 */
 	const resumeRunner = (index: number) => {
-		if (!timerRep.value) {
+		if (!studioRep.value) {
 			return;
 		}
-		timerRep.value.results[index] = null;
+		studioRep.value.timer.results[index] = null;
 		recalcPlaces();
-		if (timerRep.value.timerState !== "Finished") {
+		if (studioRep.value.timer.timerState !== "Finished") {
 			return;
 		}
 		const missedSeconds = Math.round(
-			(Date.now() - timerRep.value.timestamp) / 1000,
+			(Date.now() - studioRep.value.timer.timestamp) / 1000,
 		);
-		setSeconds(timerRep.value, timerRep.value.raw + missedSeconds);
+		setSeconds(
+			studioRep.value.timer,
+			studioRep.value.timer.raw + missedSeconds,
+		);
 		start();
 	};
 
@@ -194,7 +196,7 @@ export const timekeeping = (nodecg: NodeCG) => {
 		index: number | "master";
 		newTime: string;
 	}) => {
-		if (!timerRep.value || !currentRunRep.value) {
+		if (!studioRep.value || !studioRep.value.run) {
 			return;
 		}
 		if (!newTime) {
@@ -207,37 +209,60 @@ export const timekeeping = (nodecg: NodeCG) => {
 		}
 
 		if (index === "master") {
-			setSeconds(timerRep.value, newSeconds);
+			setSeconds(studioRep.value.timer, newSeconds);
 			return;
 		}
-		const result = timerRep.value.results[index];
+		const result = studioRep.value.timer.results[index];
 		if (!result) {
 			return;
 		}
 		setSeconds(result, newSeconds);
 		recalcPlaces();
 		if (
-			currentRunRep.value.runners &&
-			currentRunRep.value.runners.length === 1
+			studioRep.value.run.runners &&
+			studioRep.value.run.runners.length === 1
 		) {
-			setSeconds(timerRep.value, newSeconds);
+			setSeconds(studioRep.value.timer, newSeconds);
 		}
 	};
 
 	// If the timer was running when NodeCG was shut down last time,
 	// resume the timer according to how long it has been since the shutdown time.
-	if (timerRep.value && timerRep.value.timerState === "Running") {
+	if (studioRep.value?.timer.timerState === "Running") {
 		const missedSeconds = Math.round(
-			(Date.now() - timerRep.value.timestamp) / 1000,
+			(Date.now() - studioRep.value.timer.timestamp) / 1000,
 		);
-		setSeconds(timerRep.value, timerRep.value.raw + missedSeconds);
+		setSeconds(
+			studioRep.value.timer,
+			studioRep.value.timer.raw + missedSeconds,
+		);
 		start(true);
 	}
 
-	nodecg.listenFor("startTimer", start);
-	nodecg.listenFor("stopTimer", stop);
-	nodecg.listenFor("resetTimer", reset);
-	nodecg.listenFor("completeRunner", completeRunner);
-	nodecg.listenFor("resumeRunner", resumeRunner);
-	nodecg.listenFor("editTime", editTime);
+	return {start, stop, reset, completeRunner, resumeRunner, editTime};
+};
+
+export const timekeeping = (nodecg: NodeCG, studios: Studios) => {
+	const timekeepers = new Map(
+		studios.map(({id, rep}) => [id, createTimekeeper(nodecg, rep)]),
+	);
+
+	nodecg.listenFor("startTimer", ({studio}) => {
+		timekeepers.get(studio)?.start();
+	});
+	nodecg.listenFor("stopTimer", ({studio}) => {
+		timekeepers.get(studio)?.stop();
+	});
+	nodecg.listenFor("resetTimer", ({studio}) => {
+		timekeepers.get(studio)?.reset();
+	});
+	nodecg.listenFor("completeRunner", ({studio, ...data}) => {
+		timekeepers.get(studio)?.completeRunner(data);
+	});
+	nodecg.listenFor("resumeRunner", ({studio, index}) => {
+		timekeepers.get(studio)?.resumeRunner(index);
+	});
+	nodecg.listenFor("editTime", ({studio, ...data}) => {
+		timekeepers.get(studio)?.editTime(data);
+	});
 };

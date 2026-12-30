@@ -1,5 +1,5 @@
 import {Camera} from "../../../components/camera";
-import {useCommentators} from "../../../components/lib/hooks";
+import {useCommentators} from "../../../../studio";
 import {NamePlate} from "../../../components/nameplate";
 import {NameplateContainer} from "../../../components/nameplate/container";
 

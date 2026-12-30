@@ -1,0 +1,35 @@
+/**
+ * ゲーム画面のレイアウトの一覧。
+ * 値は src/browser/graphics/views/game-scene/ のファイル名 (拡張子なし) と対応する。
+ */
+export const LAYOUTS = [
+	"4x3-1",
+	"4x3-1-gba",
+	"4x3-2",
+	"4x3-3",
+	"4x3-4",
+	"16x9-1",
+	"16x9-2",
+	"16x9-3",
+	"16x9-4",
+	"3x2-1",
+	"3x2-2",
+	"3x2-3",
+	"3x2-4",
+	"10x9-1",
+	"10x9-2",
+	"10x9-3",
+	"10x9-4",
+	"ds-1-top",
+	"ds-1-bottom",
+	"ds-1-flat",
+	"ds-2-top",
+	"ds-2-bottom",
+	"ds-2-flat",
+	"3ds-1-top",
+	"3ds-1-bottom",
+	"3ds-1-flat",
+	"3ds-2-top",
+	"3ds-2-bottom",
+	"3ds-2-flat",
+];

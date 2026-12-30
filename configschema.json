@@ -6,6 +6,24 @@
 	"default": {},
 	"properties": {
 		"isOnsite": {"type": "boolean"},
+		"studios": {
+			"type": "array",
+			"description": "ゲーム画面を出すスタジオの一覧。id は game.html?studio=<id> と replicant 名 (studio:<id>) に使う",
+			"minItems": 1,
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"properties": {
+					"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"},
+					"name": {"type": "string"}
+				},
+				"required": ["id", "name"]
+			},
+			"default": [
+				{"id": "A", "name": "A卓"},
+				{"id": "B", "name": "B卓"}
+			]
+		},
 		"obs": {
 			"type": "object",
 			"properties": {

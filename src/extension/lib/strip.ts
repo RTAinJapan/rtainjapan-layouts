@@ -1,6 +1,6 @@
 /**
  * 走者・解説に割り当てる WING のストリップ (`ch/25` `aux/1`)。
- * audio-assignment / audio-config の卓プリセット / audio-channel-names はこの文字列で持つ。
+ * スタジオの audio / audio-config のプリセット / audio-channel-names はこの文字列で持つ。
  * OSC のアドレス (`/ch/25/$fdr`) にそのまま使える。
  */
 

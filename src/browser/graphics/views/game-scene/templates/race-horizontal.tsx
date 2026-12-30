@@ -10,7 +10,7 @@ import background from "../../../images/background.png";
 import {useFitViewport} from "../../../components/lib/use-fit-viewport";
 import {HorizontalGameInfo} from "../../../components/game-info/horizontal";
 import {NameplateContainer} from "../../../components/nameplate/container";
-import {useCommentators} from "../../../components/lib/hooks";
+import {useCommentators} from "../../../../studio";
 import {NamePlate} from "../../../components/nameplate";
 import {InGameDonationPopup} from "../../../components/donation-message/in-game-popup";
 

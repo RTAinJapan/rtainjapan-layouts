@@ -1,7 +1,7 @@
 import {CSSProperties} from "react";
 import {Timer} from "../../../../nodecg/replicants";
 import {text} from "../../styles/colors";
-import {useTimer} from "./hooks";
+import {useStudioTimer} from "../../../studio";
 import {TimerText} from "./text";
 
 const stateToColor = (state: Timer["timerState"]) => {
@@ -16,7 +16,7 @@ const stateToColor = (state: Timer["timerState"]) => {
 };
 
 export const GameTimer = (props: {fontSize: number; style?: CSSProperties}) => {
-	const timer = useTimer();
+	const timer = useStudioTimer();
 	if (!timer) {
 		return null;
 	}

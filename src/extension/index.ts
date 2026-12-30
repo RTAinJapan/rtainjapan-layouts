@@ -1,5 +1,6 @@
 import {checklist} from "./checklist";
 import schedule from "./schedule";
+import {declareStudios, studio} from "./studio";
 import {timekeeping} from "./timekeeping";
 import {NodeCG} from "./nodecg";
 import {twitch} from "./twitch";
@@ -13,16 +14,18 @@ import {sceneSwitch} from "./scene-switch";
 import {wingNames} from "./wing-names";
 
 export default (nodecg: NodeCG) => {
-	checklist(nodecg);
+	const studios = declareStudios(nodecg);
+	studio(nodecg, studios);
+	checklist(nodecg, studios);
 	schedule(nodecg);
 	music(nodecg);
-	timekeeping(nodecg);
+	timekeeping(nodecg, studios);
 	twitch(nodecg);
 	const obs = setupObs(nodecg);
 	setupTweetQueue(nodecg);
 	fanArtApi(nodecg);
 	tracker(nodecg);
-	wing(nodecg);
+	wing(nodecg, studios);
 	wingNames(nodecg);
 	sceneSwitch(nodecg, obs);
 
