@@ -3,16 +3,11 @@ import {FC, useState} from "react";
 import {StudioProvider, studios, useStudioRun} from "../../../studio";
 import {StudioRun} from "./run";
 
-// 選んだスタジオは URL の `?studio=<id>` に残す。ページを単独で開いたときは、
-// その URL で最初からそのスタジオを開ける。NodeCG のダッシュボードの中では
-// (外側の URL のクエリは NodeCG に消されるので) 開くたびに選ぶ。
-const readStudioId = () => new URLSearchParams(location.search).get("studio");
-
-const writeStudioId = (id: string) => {
-	const url = new URL(location.href);
-	url.searchParams.set("studio", id);
-	history.replaceState(null, "", url);
-};
+// ページを単独で開いて `?studio=<id>` を付けると、そのスタジオ専用のページになる。
+// 開いている間に URL は変わらないので、最初に一度だけ読む。
+// NodeCG のダッシュボードの中では (外側の URL のクエリは NodeCG に消されるので) 指定できない。
+const requestedId = new URLSearchParams(location.search).get("studio");
+const requestedStudio = studios.find(({id}) => id === requestedId);
 
 const Container = styled("div")({
 	minHeight: 0,
@@ -40,6 +35,11 @@ const TabButton = styled("button")<{selected: boolean}>(({selected}) => ({
 	cursor: "pointer",
 }));
 
+const Heading = styled("h1")({
+	margin: 0,
+	fontSize: "24px",
+});
+
 const RunTitle = styled("div")({
 	fontSize: "13px",
 	whiteSpace: "nowrap",
@@ -64,43 +64,46 @@ const TabContent: FC<{name: string}> = ({name}) => {
 
 /** スタジオを選んで、そのゲーム画面を操作する欄 */
 export const Studio: FC = () => {
-	const [selectedId, setSelectedId] = useState(readStudioId);
+	const [selectedId, setSelectedId] = useState(requestedStudio?.id);
 	const [editing, setEditing] = useState(false);
 	// 別のスタジオを誤って操作しないよう、指定がなければ選ぶまで何も出さない
 	const selected = studios.find(({id}) => id === selectedId);
 
 	return (
 		<Container>
-			<Tabs role='tablist'>
-				{studios.map(({id, name}) => (
-					<StudioProvider key={id} value={id}>
-						<TabButton
-							type='button'
-							role='tab'
-							aria-selected={id === selected?.id}
-							selected={id === selected?.id}
-							onClick={() => {
-								if (id === selected?.id) {
-									return;
-								}
-								if (
-									editing &&
-									!confirm(
-										"編集中の内容は保存されていません。破棄してスタジオを切り替えますか？",
-									)
-								) {
-									return;
-								}
-								setEditing(false);
-								writeStudioId(id);
-								setSelectedId(id);
-							}}
-						>
-							<TabContent name={name} />
-						</TabButton>
-					</StudioProvider>
-				))}
-			</Tabs>
+			{requestedStudio ? (
+				<Heading>{requestedStudio.name}</Heading>
+			) : (
+				<Tabs role='tablist'>
+					{studios.map(({id, name}) => (
+						<StudioProvider key={id} value={id}>
+							<TabButton
+								type='button'
+								role='tab'
+								aria-selected={id === selected?.id}
+								selected={id === selected?.id}
+								onClick={() => {
+									if (id === selected?.id) {
+										return;
+									}
+									if (
+										editing &&
+										!confirm(
+											"編集中の内容は保存されていません。破棄してスタジオを切り替えますか？",
+										)
+									) {
+										return;
+									}
+									setEditing(false);
+									setSelectedId(id);
+								}}
+							>
+								<TabContent name={name} />
+							</TabButton>
+						</StudioProvider>
+					))}
+				</Tabs>
+			)}
 			{selected ? (
 				// 編集中の内容を別のスタジオに持ち込まないよう、切り替えるたびに作り直す
 				<StudioProvider key={selected.id} value={selected.id}>
