@@ -100,6 +100,13 @@
 				"fullbleed": true
 			},
 			{
+				"name": "1-studio",
+				"title": "スタジオ用ダッシュボード",
+				"file": "studio.html",
+				"headerColor": "#00BEBE",
+				"fullbleed": true
+			},
+			{
 				"name": "spotify-auth",
 				"title": "Spotifyアカウント",
 				"file": "spotify-auth.html",

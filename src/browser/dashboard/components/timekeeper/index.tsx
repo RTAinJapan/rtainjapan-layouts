@@ -5,7 +5,7 @@ import Refresh from "@mui/icons-material/Refresh";
 import {styled} from "@mui/material/styles";
 import {FC, useEffect, useState} from "react";
 import {v4 as uuidv4} from "uuid";
-import {useStudioId, useStudioRun, useStudioTimer} from "../../../studio";
+import {useTimer} from "../../../graphics/components/lib/hooks";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
 import {ColoredButton} from "../lib/colored-button";
@@ -22,9 +22,14 @@ const Container = styled(BorderedBox)({
 	alignItems: "center",
 });
 
-const EmptyNotice = styled("div")({
+// 全ゲーム完了 (閉幕) 状態でタイマー欄に表示する文言。黒枠は Container 側で維持する。
+const CompletedNotice = styled("div")({
 	gridColumn: "1 / -1",
 	gridRow: "1 / -1",
+	display: "grid",
+	placeItems: "center",
+	fontSize: "40px",
+	fontWeight: "bold",
 });
 
 const Timer = styled("div")({
@@ -52,16 +57,30 @@ const RunnersContainer = styled("div")({
 	gridTemplateRows: "repeat(4, 1fr)",
 });
 
+const startTimer = () => {
+	nodecg.sendMessage("startTimer", undefined);
+};
+
+const stopTimer = () => {
+	nodecg.sendMessage("stopTimer");
+};
+
+const resetTimer = () => {
+	if (confirm("本当にタイマーをリセットしますか?")) {
+		nodecg.sendMessage("resetTimer");
+	}
+};
+
 type Runner = {
 	id: string;
 	name: string;
 };
 
 export const Timekeeper: FC = () => {
-	const studio = useStudioId();
-	const timer = useStudioTimer();
-	const currentRun = useStudioRun();
+	const timer = useTimer();
+	const currentRun = useReplicant("current-run");
 	const checklist = useReplicant("checklist");
+	const ending = useReplicant("ending");
 
 	const [isModalOpened, setIsModalOpened] = useState<boolean>(false);
 
@@ -76,16 +95,18 @@ export const Timekeeper: FC = () => {
 		);
 	}, [currentRun]);
 
-	if (!checklist || !timer) {
-		return null;
-	}
-
-	if (!currentRun) {
+	// 全ゲーム完了 (閉幕) 状態。タイマー欄は黒枠を残したまま「全ゲーム完了」を表示し、
+	// 真っ白で「表示されていない (バグ?)」と見えないようにする (#768)。
+	if (ending) {
 		return (
 			<Container>
-				<EmptyNotice>ゲームを読み込むと、ここにタイマーが出ます</EmptyNotice>
+				<CompletedNotice>全ゲーム完了</CompletedNotice>
 			</Container>
 		);
+	}
+
+	if (!currentRun || !checklist || !timer) {
+		return null;
 	}
 
 	const checklistPks = checklist.map((check) => check.pk);
@@ -103,23 +124,9 @@ export const Timekeeper: FC = () => {
 
 	const closeModal = (value?: string) => {
 		if (value) {
-			nodecg.sendMessage("editTime", {studio, index: "master", newTime: value});
+			nodecg.sendMessage("editTime", {index: "master", newTime: value});
 		}
 		setIsModalOpened(false);
-	};
-
-	const startTimer = () => {
-		nodecg.sendMessage("startTimer", {studio});
-	};
-
-	const stopTimer = () => {
-		nodecg.sendMessage("stopTimer", {studio});
-	};
-
-	const resetTimer = () => {
-		if (confirm("本当にタイマーをリセットしますか?")) {
-			nodecg.sendMessage("resetTimer", {studio});
-		}
 	};
 
 	const openEdit = () => {

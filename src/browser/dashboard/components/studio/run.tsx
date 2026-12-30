@@ -8,7 +8,6 @@ import {
 	useStudioId,
 	useStudioLayout,
 	useStudioRun,
-	useStudioTimer,
 } from "../../../studio";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
@@ -43,7 +42,6 @@ const EditControls = styled("div")({
 export const StudioRun: FC = () => {
 	const studio = useStudioId();
 	const run = useStudioRun();
-	const timer = useStudioTimer();
 	const layout = useStudioLayout();
 	const audio = useStudioAudio();
 	const schedule = useReplicant("schedule");
@@ -51,11 +49,9 @@ export const StudioRun: FC = () => {
 	const nextRun = useReplicant("next-run");
 	const [editing, setEditing] = useState<Run>();
 
-	if (!timer || !schedule || layout === null) {
+	if (!schedule || layout === null) {
 		return null;
 	}
-
-	const running = timer.timerState === "Running";
 
 	const load = (source: "current" | "next" | number, title: string) => {
 		// 読み込むと、このスタジオで編集した内容とマイク・ゲーム音の割り当てが置き換わる
@@ -78,7 +74,7 @@ export const StudioRun: FC = () => {
 		<ColoredButton
 			color={blue}
 			ButtonProps={{
-				disabled: running || !target,
+				disabled: !target,
 				title: target?.title,
 				style: {minWidth: 0},
 				onClick: () => target && load(source, target.title),
@@ -132,7 +128,6 @@ export const StudioRun: FC = () => {
 			</Selection>
 			<Typeahead
 				runs={schedule}
-				disabled={running}
 				buttonLabel='読み込む'
 				onSelect={({pk, title}) => load(pk, title)}
 			/>

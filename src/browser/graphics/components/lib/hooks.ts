@@ -1,6 +1,6 @@
 import {useReplicant} from "../../../use-replicant";
 
-// 待機画面に「次のゲーム」として出す RTA。ゲーム画面の RTA は useStudioRun を使う
+// 配信全体の現在のゲーム。ゲーム画面の RTA は useStudioRun を使う
 export const useCurrentRun = () => {
 	const currentRun = useReplicant("current-run");
 	return currentRun;
@@ -9,6 +9,12 @@ export const useCurrentRun = () => {
 export const useSchedule = () => {
 	const schedule = useReplicant("schedule");
 	return schedule;
+};
+
+// タイマーは全スタジオ共通
+export const useTimer = () => {
+	const timer = useReplicant("timer");
+	return timer;
 };
 
 // 最終ゲームの次 (閉幕) に進み、ゲーム表示を消している状態か (#768)。

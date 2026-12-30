@@ -1,18 +1,22 @@
 import {NodeCG} from "./nodecg";
 import {klona as clone} from "klona/json";
 
-// 待機画面に出す RTA (current-run / next-run) を進める。
+// 配信全体で進める現在 / 次のゲーム (current-run / next-run)。タイマーもこれに従う。
 // ゲーム画面に出す RTA はスタジオごとに別に持つ (studio.ts)。
 export default async (nodecg: NodeCG) => {
 	const scheduleRep = nodecg.Replicant("schedule");
 	const currentRunRep = nodecg.Replicant("current-run");
 	const nextRunRep = nodecg.Replicant("next-run");
+	const timerRep = nodecg.Replicant("timer");
 	// 最後のゲームの次 (閉幕) に進んだ状態。current-run は最後のゲームのまま保持し、
 	// このフラグでグラフィクスのゲーム表示を消す (#768)。current-run / schedule の
 	// 既存ロジック (空の自動復帰など) には手を入れないための専用レプリカント。
 	const endingRep = nodecg.Replicant("ending");
 
 	const updateCurrentRun = (index: number) => {
+		if (timerRep.value?.timerState === "Running") {
+			return;
+		}
 		if (!scheduleRep.value) {
 			return;
 		}
@@ -27,6 +31,9 @@ export default async (nodecg: NodeCG) => {
 	};
 
 	const seekToNextRun = () => {
+		if (timerRep.value?.timerState === "Running") {
+			return;
+		}
 		if (!currentRunRep.value || !scheduleRep.value) {
 			return;
 		}
@@ -47,6 +54,9 @@ export default async (nodecg: NodeCG) => {
 	};
 
 	const seekToPreviousRun = () => {
+		if (timerRep.value?.timerState === "Running") {
+			return;
+		}
 		if (!currentRunRep.value || !scheduleRep.value) {
 			return;
 		}

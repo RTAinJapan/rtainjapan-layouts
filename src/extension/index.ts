@@ -16,10 +16,10 @@ import {wingNames} from "./wing-names";
 export default (nodecg: NodeCG) => {
 	const studios = declareStudios(nodecg);
 	studio(nodecg, studios);
-	checklist(nodecg, studios);
+	checklist(nodecg);
 	schedule(nodecg);
 	music(nodecg);
-	timekeeping(nodecg, studios);
+	timekeeping(nodecg);
 	twitch(nodecg);
 	const obs = setupObs(nodecg);
 	setupTweetQueue(nodecg);

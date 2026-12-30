@@ -21,10 +21,10 @@ export type Studios = ReturnType<typeof declareStudios>;
 
 /**
  * スタジオのゲーム画面の中身 (レイアウト・RTA・マイク割り当て) を操作する。
- * タイマーは timekeeping.ts が扱う。
+ * タイマーは全スタジオ共通で、timekeeping.ts が扱う。
  *
- * replicant への書き込みはすべて extension で行う。タイマーが毎秒書き込むので、
- * ダッシュボードから replicant 全体を書き戻すと、その間に進んだ分が失われるため。
+ * replicant への書き込みはすべて extension で行う。ダッシュボードから replicant 全体を
+ * 書き戻すと、同時に操作している別の人の変更が失われるため。
  */
 export const studio = (nodecg: NodeCG, studios: Studios) => {
 	const scheduleRep = nodecg.Replicant("schedule");
@@ -83,9 +83,6 @@ export const studio = (nodecg: NodeCG, studios: Studios) => {
 
 	listen("studio:loadRun", ({studio: id, source}) => {
 		const value = getValue(id);
-		if (value.timer.timerState === "Running") {
-			throw new Error(`Timer is running in studio ${id}`);
-		}
 		const run =
 			typeof source === "number"
 				? findRun(source)
@@ -109,11 +106,7 @@ export const studio = (nodecg: NodeCG, studios: Studios) => {
 		if (value.run?.pk !== run.pk) {
 			throw new Error(`Run ${run.pk} is not loaded in studio ${id}`);
 		}
-		// チェックリストは編集画面で扱わないので、今の値を残す
-		value.run = {
-			...run,
-			completedChecklist: [...value.run.completedChecklist],
-		};
+		value.run = run;
 	});
 
 	listen("studio:setLayout", ({studio: id, layout}) => {

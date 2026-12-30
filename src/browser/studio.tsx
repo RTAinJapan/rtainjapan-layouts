@@ -21,8 +21,8 @@ export const useStudioId = () => {
 
 /**
  * replicant のうち key の値だけを購読する。
- * スタジオの replicant はタイマーで毎秒、audio-active はそれ以上の頻度で変わるので、
- * key の中身が変わったときだけ再描画し、変わらない間は同じオブジェクトを返す。
+ * audio-active は高い頻度で変わるので、key の中身が変わったときだけ再描画し、
+ * 変わらない間は同じオブジェクトを返す。
  */
 const useReplicantField = <
 	TName extends `studio:${string}` | "audio-active",
@@ -52,9 +52,6 @@ const useReplicantField = <
 
 export const useStudioRun = () =>
 	useReplicantField(`studio:${useStudioId()}`, "run");
-
-export const useStudioTimer = () =>
-	useReplicantField(`studio:${useStudioId()}`, "timer");
 
 export const useStudioLayout = () =>
 	useReplicantField(`studio:${useStudioId()}`, "layout");

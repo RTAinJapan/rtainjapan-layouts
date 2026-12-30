@@ -1,16 +1,17 @@
 import {setInterval, clearInterval} from "node:timers";
 import {increment, newTimer, parseSeconds, setSeconds} from "./lib/timer";
 import {NodeCG} from "./nodecg";
-import type {Studios} from "./studio";
 
 const TRY_TICK_INTERVAL = 10;
 
-/** スタジオ 1 つ分のタイマー */
-const createTimekeeper = (
-	nodecg: NodeCG,
-	studioRep: Studios[number]["rep"],
-) => {
+const getDefaultTimer = () => newTimer(0);
+
+export const timekeeping = (nodecg: NodeCG) => {
 	const checklistRep = nodecg.Replicant("checklist");
+	const currentRunRep = nodecg.Replicant("current-run");
+	const timerRep = nodecg.Replicant("timer", {
+		defaultValue: getDefaultTimer(),
+	});
 
 	/**
 	 * The UNIX time when the timer incremented last time
@@ -29,12 +30,12 @@ const createTimekeeper = (
 	 * and can be easily extended to millisecond timer.
 	 */
 	const tryTick = () => {
-		if (!studioRep.value) {
+		if (!timerRep.value) {
 			return;
 		}
 		if (Date.now() - lastIncrement > 1000) {
 			lastIncrement += 1000;
-			increment(studioRep.value.timer);
+			increment(timerRep.value);
 		}
 	};
 
@@ -43,26 +44,26 @@ const createTimekeeper = (
 	 * @param force - Forces the timer to start again, even if already running.
 	 */
 	const start = (force = false) => {
-		if (!studioRep.value) {
+		if (!timerRep.value) {
 			return;
 		}
 		// Don't start if checklist is not completed
 		if (
 			!checklistRep.value ||
 			checklistRep.value.some(
-				(item) => !studioRep.value?.run?.completedChecklist.includes(item.pk),
+				(item) => !currentRunRep.value?.completedChecklist.includes(item.pk),
 			)
 		) {
 			return;
 		}
 
 		// Don't start the time if it's already running
-		if (!force && studioRep.value.timer.timerState === "Running") {
+		if (!force && timerRep.value.timerState === "Running") {
 			return;
 		}
 
 		clearInterval(tickInterval);
-		studioRep.value.timer.timerState = "Running";
+		timerRep.value.timerState = "Running";
 		lastIncrement = Date.now();
 		tickInterval = setInterval(tryTick, TRY_TICK_INTERVAL);
 	};
@@ -71,33 +72,33 @@ const createTimekeeper = (
 	 * Stops the timer.
 	 */
 	const stop = () => {
-		if (!studioRep.value) {
+		if (!timerRep.value) {
 			return;
 		}
 		clearInterval(tickInterval);
-		studioRep.value.timer.timerState = "Stopped";
+		timerRep.value.timerState = "Stopped";
 	};
 
 	/**
 	 * Stops and resets the timer, and clears the timer and results.
 	 */
 	const reset = () => {
-		if (!studioRep.value) {
+		if (!timerRep.value) {
 			return;
 		}
 		stop();
-		setSeconds(studioRep.value.timer, 0);
-		studioRep.value.timer.results = [null, null, null, null];
+		setSeconds(timerRep.value, 0);
+		timerRep.value.results = [null, null, null, null];
 	};
 
 	/**
 	 * Re-calculates the podium place for all runners.
 	 */
 	const recalcPlaces = () => {
-		if (!studioRep.value || !studioRep.value.run) {
+		if (!timerRep.value || !currentRunRep.value) {
 			return;
 		}
-		const finishedResults = studioRep.value.timer.results
+		const finishedResults = timerRep.value.results
 			.filter((result) => {
 				if (result) {
 					result.place = 0;
@@ -121,22 +122,24 @@ const createTimekeeper = (
 			r.place = index + 1;
 		});
 
-		if (studioRep.value.run.runners === undefined) {
+		if (currentRunRep.value.runners === undefined) {
 			return;
 		}
 
 		// 全ての走者のresultが入ってるかをチェックし、入ってたらマスタータイマーを止める
 		// 名前が入ってない走者は無視する
-		const allRunnersFinished = studioRep.value.run.runners.every(
+		const allRunnersFinished = currentRunRep.value.runners.every(
 			(runner, index) =>
-				Boolean(!runner.name || studioRep.value?.timer.results[index]),
+				Boolean(
+					!runner.name || (timerRep.value && timerRep.value.results[index]),
+				),
 		);
-		const onSlotRunnersAreFinished = studioRep.value.timer.results.every(
+		const onSlotRunnersAreFinished = timerRep.value.results.every(
 			(result) => result !== null,
 		);
 		if (allRunnersFinished || onSlotRunnersAreFinished) {
 			stop();
-			studioRep.value.timer.timerState = "Finished";
+			timerRep.value.timerState = "Finished";
 		}
 	};
 
@@ -146,15 +149,13 @@ const createTimekeeper = (
 	 * @param data.forfeit - Whether or not the runner forfeit.
 	 */
 	const completeRunner = (data: {index: number; forfeit: boolean}) => {
-		if (!studioRep.value) {
+		if (!timerRep.value) {
 			return;
 		}
-		if (!studioRep.value.timer.results[data.index]) {
-			studioRep.value.timer.results[data.index] = newTimer(
-				studioRep.value.timer.raw,
-			);
+		if (!timerRep.value.results[data.index]) {
+			timerRep.value.results[data.index] = newTimer(timerRep.value.raw);
 		}
-		const result = studioRep.value.timer.results[data.index];
+		const result = timerRep.value.results[data.index];
 		if (result) {
 			result["forfeit"] = data.forfeit;
 			recalcPlaces();
@@ -166,21 +167,18 @@ const createTimekeeper = (
 	 * @param index - The runner to modify.
 	 */
 	const resumeRunner = (index: number) => {
-		if (!studioRep.value) {
+		if (!timerRep.value) {
 			return;
 		}
-		studioRep.value.timer.results[index] = null;
+		timerRep.value.results[index] = null;
 		recalcPlaces();
-		if (studioRep.value.timer.timerState !== "Finished") {
+		if (timerRep.value.timerState !== "Finished") {
 			return;
 		}
 		const missedSeconds = Math.round(
-			(Date.now() - studioRep.value.timer.timestamp) / 1000,
+			(Date.now() - timerRep.value.timestamp) / 1000,
 		);
-		setSeconds(
-			studioRep.value.timer,
-			studioRep.value.timer.raw + missedSeconds,
-		);
+		setSeconds(timerRep.value, timerRep.value.raw + missedSeconds);
 		start();
 	};
 
@@ -196,7 +194,7 @@ const createTimekeeper = (
 		index: number | "master";
 		newTime: string;
 	}) => {
-		if (!studioRep.value || !studioRep.value.run) {
+		if (!timerRep.value || !currentRunRep.value) {
 			return;
 		}
 		if (!newTime) {
@@ -209,60 +207,37 @@ const createTimekeeper = (
 		}
 
 		if (index === "master") {
-			setSeconds(studioRep.value.timer, newSeconds);
+			setSeconds(timerRep.value, newSeconds);
 			return;
 		}
-		const result = studioRep.value.timer.results[index];
+		const result = timerRep.value.results[index];
 		if (!result) {
 			return;
 		}
 		setSeconds(result, newSeconds);
 		recalcPlaces();
 		if (
-			studioRep.value.run.runners &&
-			studioRep.value.run.runners.length === 1
+			currentRunRep.value.runners &&
+			currentRunRep.value.runners.length === 1
 		) {
-			setSeconds(studioRep.value.timer, newSeconds);
+			setSeconds(timerRep.value, newSeconds);
 		}
 	};
 
 	// If the timer was running when NodeCG was shut down last time,
 	// resume the timer according to how long it has been since the shutdown time.
-	if (studioRep.value?.timer.timerState === "Running") {
+	if (timerRep.value && timerRep.value.timerState === "Running") {
 		const missedSeconds = Math.round(
-			(Date.now() - studioRep.value.timer.timestamp) / 1000,
+			(Date.now() - timerRep.value.timestamp) / 1000,
 		);
-		setSeconds(
-			studioRep.value.timer,
-			studioRep.value.timer.raw + missedSeconds,
-		);
+		setSeconds(timerRep.value, timerRep.value.raw + missedSeconds);
 		start(true);
 	}
 
-	return {start, stop, reset, completeRunner, resumeRunner, editTime};
-};
-
-export const timekeeping = (nodecg: NodeCG, studios: Studios) => {
-	const timekeepers = new Map(
-		studios.map(({id, rep}) => [id, createTimekeeper(nodecg, rep)]),
-	);
-
-	nodecg.listenFor("startTimer", ({studio}) => {
-		timekeepers.get(studio)?.start();
-	});
-	nodecg.listenFor("stopTimer", ({studio}) => {
-		timekeepers.get(studio)?.stop();
-	});
-	nodecg.listenFor("resetTimer", ({studio}) => {
-		timekeepers.get(studio)?.reset();
-	});
-	nodecg.listenFor("completeRunner", ({studio, ...data}) => {
-		timekeepers.get(studio)?.completeRunner(data);
-	});
-	nodecg.listenFor("resumeRunner", ({studio, index}) => {
-		timekeepers.get(studio)?.resumeRunner(index);
-	});
-	nodecg.listenFor("editTime", ({studio, ...data}) => {
-		timekeepers.get(studio)?.editTime(data);
-	});
+	nodecg.listenFor("startTimer", start);
+	nodecg.listenFor("stopTimer", stop);
+	nodecg.listenFor("resetTimer", reset);
+	nodecg.listenFor("completeRunner", completeRunner);
+	nodecg.listenFor("resumeRunner", resumeRunner);
+	nodecg.listenFor("editTime", editTime);
 };

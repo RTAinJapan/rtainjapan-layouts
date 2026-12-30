@@ -19,14 +19,11 @@
 				}
 			]
 		},
-		"timer": {
-			"$ref": "lib/timer.json"
-		},
 		"audio": {
 			"$ref": "#/definitions/audioAssignment"
 		}
 	},
-	"required": ["layout", "run", "timer", "audio"],
+	"required": ["layout", "run", "audio"],
 	"definitions": {
 		"stripOrNull": {
 			"type": ["string", "null"],
@@ -66,17 +63,6 @@
 	"default": {
 		"layout": "4x3-1",
 		"run": null,
-		"timer": {
-			"raw": 0,
-			"hours": 0,
-			"minutes": 0,
-			"seconds": 0,
-			"formatted": "0:00:00",
-			"timestamp": 0,
-			"timerState": "Stopped",
-			"forfeit": false,
-			"results": [null, null, null, null]
-		},
 		"audio": {
 			"runners": [],
 			"commentators": [],

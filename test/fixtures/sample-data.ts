@@ -193,7 +193,7 @@ export const finishedTimer = {
 // として出力する。
 export const gameSceneStates: Array<{
 	label: string;
-	timer: typeof startTimer | typeof finishedTimer;
+	timer: Record<string, unknown>;
 }> = [
 	{label: "start", timer: startTimer},
 	{label: "finished", timer: finishedTimer},
@@ -218,13 +218,10 @@ const sampleNextRun = {
 	completedChecklist: [],
 };
 
-const stoppedTime = {raw: 0, minutes: 0, seconds: 0, formatted: "0:00:00"};
-
-// スタジオのゲーム画面。撮影では layout / run / timer を差し替えて使う
+// スタジオのゲーム画面。撮影では layout / run を差し替えて使う
 export const sampleStudio = {
 	layout: "16x9-1",
 	run: sampleRun,
-	timer: startTimer,
 	audio: {runners: [], commentators: [], games: []},
 };
 
@@ -238,7 +235,6 @@ export const fixtures: Record<string, unknown> = {
 		...sampleStudio,
 		layout: "4x3-1",
 		run: sampleNextRun,
-		timer: {...startTimer, ...stoppedTime, timerState: "Stopped"},
 	},
 	"current-run": sampleRun,
 	"next-run": sampleNextRun,
@@ -255,6 +251,7 @@ export const fixtures: Record<string, unknown> = {
 			englishTitle: "Last Sample Game",
 		},
 	],
+	timer: startTimer,
 	runners: ["speedy_taro", "ranner_jiro", "next_runner_1"],
 	"camera-name": {title: "サンプルカメラ", name: "サンプルカメラ表示"},
 	"camera-state": "small",

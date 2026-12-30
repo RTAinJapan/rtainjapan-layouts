@@ -8,7 +8,7 @@ const Container = styled("div")({
 	gridAutoFlow: "row",
 	alignContent: "start",
 	alignItems: "start",
-	gridGap: "8px",
+	gridGap: "16px",
 });
 
 const Divider = styled("div")({
@@ -27,9 +27,10 @@ const LabeledDiv = styled("div")({
 const RunnersContainer = styled("div")({
 	display: "grid",
 	gridTemplateColumns: "repeat(2, 1fr)",
+	gridTemplateRows: "repeat(2, 1fr)",
 	alignItems: "start",
 	justifyContent: "center",
-	gridGap: "4px 8px",
+	gridGap: "8px",
 });
 
 const MiscContainer = styled("div")({

@@ -23,6 +23,7 @@ import {
 	commentatorVariations,
 	commentatorVariationLayouts,
 	gameSceneStates,
+	startTimer,
 	audioGlowState,
 	audioGlowLayouts,
 	sampleStudio,
@@ -247,11 +248,12 @@ async function main() {
 
 		if (g.file === "game.html") {
 			for (const state of gameSceneStates) {
+				await reseed(page, {timer: state.timer});
 				for (const layout of LAYOUTS) {
 					const name = `${base}-${layout}-${state.label}`;
 					try {
 						await shootGame(
-							{layout, timer: state.timer},
+							{layout},
 							path.join(SCREENSHOT_DIR, "graphics", `${name}.png`),
 						);
 					} catch (e) {
@@ -260,7 +262,7 @@ async function main() {
 				}
 			}
 			// Reset so subsequent (non-game) shots start from a known baseline.
-			await reseed(page, {"studio:A": sampleStudio});
+			await reseed(page, {"studio:A": sampleStudio, timer: startTimer});
 		} else {
 			const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/${g.file}`;
 			const out = path.join(SCREENSHOT_DIR, "graphics", `${base}.png`);

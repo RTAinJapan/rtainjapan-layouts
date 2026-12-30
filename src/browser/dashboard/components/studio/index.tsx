@@ -1,21 +1,24 @@
 import {styled} from "@mui/material/styles";
 import {FC, useState} from "react";
-import {
-	StudioProvider,
-	studios,
-	useStudioRun,
-	useStudioTimer,
-} from "../../../studio";
-import {Checklist} from "../checklist";
-import {Timekeeper} from "../timekeeper";
+import {StudioProvider, studios, useStudioRun} from "../../../studio";
 import {StudioRun} from "./run";
 
-const STORAGE_KEY = "rtainjapan-layouts:studio";
+// 選んだスタジオは URL の `?studio=<id>` に残す。ページを単独で開いたときは、
+// その URL で最初からそのスタジオを開ける。NodeCG のダッシュボードの中では
+// (外側の URL のクエリは NodeCG に消されるので) 開くたびに選ぶ。
+const readStudioId = () => new URLSearchParams(location.search).get("studio");
+
+const writeStudioId = (id: string) => {
+	const url = new URL(location.href);
+	url.searchParams.set("studio", id);
+	history.replaceState(null, "", url);
+};
 
 const Container = styled("div")({
 	minHeight: 0,
 	display: "grid",
 	gridTemplateRows: "auto minmax(0, 1fr)",
+	gridGap: "16px",
 });
 
 const Tabs = styled("div")({
@@ -29,8 +32,7 @@ const TabButton = styled("button")<{selected: boolean}>(({selected}) => ({
 	minWidth: 0,
 	padding: "8px 12px",
 	border: `2px solid ${selected ? "#1565c0" : "#bdbdbd"}`,
-	borderBottom: "none",
-	borderRadius: "8px 8px 0 0",
+	borderRadius: "8px",
 	background: selected ? "#1565c0" : "#f5f5f5",
 	color: selected ? "white" : "black",
 	fontFamily: "inherit",
@@ -38,67 +40,33 @@ const TabButton = styled("button")<{selected: boolean}>(({selected}) => ({
 	cursor: "pointer",
 }));
 
-const Ellipsis = styled("div")({
+const RunTitle = styled("div")({
+	fontSize: "13px",
 	whiteSpace: "nowrap",
 	overflow: "hidden",
 	textOverflow: "ellipsis",
 });
 
-const Body = styled("div")({
-	minHeight: 0,
-	border: "2px solid #1565c0",
-	padding: "12px",
-	display: "grid",
-	gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-	gridTemplateRows: "minmax(0, 1fr)",
-	gridGap: "12px",
+const Guide = styled("div")({
+	placeSelf: "center",
+	fontSize: "24px",
 });
 
-const TimerColumn = styled("div")({
-	minHeight: 0,
-	overflow: "auto",
-	display: "grid",
-	gridTemplateRows: "1fr auto",
-	gridGap: "12px",
-});
-
-const timerStateLabel = {
-	Running: "計測中",
-	Stopped: "停止中",
-	Finished: "完走",
-};
-
-// 選んでいないスタジオの様子も分かるよう、タブにゲーム名とタイムを出す
 const TabContent: FC<{name: string}> = ({name}) => {
 	const run = useStudioRun();
-	const timer = useStudioTimer();
 	return (
 		<>
-			<div style={{display: "flex", justifyContent: "space-between"}}>
-				<b>{name}</b>
-				{timer && (
-					<span>
-						{timerStateLabel[timer.timerState]} {timer.formatted}
-					</span>
-				)}
-			</div>
-			<Ellipsis style={{fontSize: 13}}>
-				{run ? run.title : "ゲームが選ばれていません"}
-			</Ellipsis>
+			<b>{name}</b>
+			<RunTitle>{run ? run.title : "ゲームが選ばれていません"}</RunTitle>
 		</>
 	);
 };
 
-/** スタジオを選んで、そのゲーム画面とタイマーを操作する欄 */
+/** スタジオを選んで、そのゲーム画面を操作する欄 */
 export const Studio: FC = () => {
-	const [selectedId, setSelectedId] = useState(() =>
-		localStorage.getItem(STORAGE_KEY),
-	);
-	const selected = studios.find(({id}) => id === selectedId) ?? studios[0];
-
-	if (!selected) {
-		return null;
-	}
+	const [selectedId, setSelectedId] = useState(readStudioId);
+	// 別のスタジオを誤って操作しないよう、指定がなければ選ぶまで何も出さない
+	const selected = studios.find(({id}) => id === selectedId);
 
 	return (
 		<Container>
@@ -108,10 +76,10 @@ export const Studio: FC = () => {
 						<TabButton
 							type='button'
 							role='tab'
-							aria-selected={id === selected.id}
-							selected={id === selected.id}
+							aria-selected={id === selected?.id}
+							selected={id === selected?.id}
 							onClick={() => {
-								localStorage.setItem(STORAGE_KEY, id);
+								writeStudioId(id);
 								setSelectedId(id);
 							}}
 						>
@@ -120,16 +88,14 @@ export const Studio: FC = () => {
 					</StudioProvider>
 				))}
 			</Tabs>
-			{/* 編集中の内容を別のスタジオに持ち込まないよう、切り替えるたびに作り直す */}
-			<StudioProvider key={selected.id} value={selected.id}>
-				<Body>
-					<TimerColumn>
-						<Timekeeper />
-						<Checklist />
-					</TimerColumn>
+			{selected ? (
+				// 編集中の内容を別のスタジオに持ち込まないよう、切り替えるたびに作り直す
+				<StudioProvider key={selected.id} value={selected.id}>
 					<StudioRun />
-				</Body>
-			</StudioProvider>
+				</StudioProvider>
+			) : (
+				<Guide>スタジオを選んでください</Guide>
+			)}
 		</Container>
 	);
 };

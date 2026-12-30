@@ -5,6 +5,7 @@ import {Schedule} from "./generated/schedule";
 import {Tweets} from "./generated/tweets";
 import {TweetsTemp} from "./generated/tweets-temp";
 import {TweetsTempImages} from "./generated/tweets-temp-images";
+import {Timer} from "./generated/timer";
 import {Studio} from "./generated/studio";
 import {Spotify} from "./generated/spotify";
 import {Spreadsheet} from "./generated/spreadsheet";
@@ -38,7 +39,6 @@ import {ObsTransitionDurations} from "./generated/obs-transition-durations";
 import {TrackerWebsocketStatus} from "./generated/tracker-websocket-status";
 
 type Run = NonNullable<CurrentRun>;
-type Timer = Studio["timer"];
 type Runner = Run["runners"][number];
 type Commentator = NonNullable<Run["commentators"][number]>;
 
@@ -62,6 +62,7 @@ type ReplicantMap = {
 	schedule: Schedule;
 	spotify: Spotify;
 	spreadsheet: Spreadsheet;
+	timer: Timer;
 	[studio: `studio:${string}`]: Studio;
 	tweets: Tweets;
 	"tweets-temp": TweetsTemp;

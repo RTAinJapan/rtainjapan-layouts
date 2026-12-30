@@ -1,9 +1,5 @@
-import {
-	useAudioActive,
-	useGameOnAir,
-	useStudioRun,
-	useStudioTimer,
-} from "../../../studio";
+import {useAudioActive, useGameOnAir, useStudioRun} from "../../../studio";
+import {useTimer} from "../lib/hooks";
 import {Timer} from "../../../../nodecg/replicants";
 import {TwoRowNameplate, TwoRowProps} from "./ui/two-row";
 import {SingleRowNameplate} from "./ui/single-row";
@@ -26,7 +22,7 @@ export const NamePlate = ({
 	...props
 }: Props) => {
 	const currentRun = useStudioRun();
-	const timer = useStudioTimer();
+	const timer = useTimer();
 	// runners / commentators 共通で「対象の人物が喋っているか」(マイク) を取り、
 	// 各 UI 側でマイクアイコンの色を切り替える。
 	const active = useAudioActive(kind, index);

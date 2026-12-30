@@ -1,7 +1,7 @@
 import FormControlLabel from "@mui/material/FormControlLabel";
 import {FC} from "react";
 import {styled} from "@mui/material/styles";
-import {useStudioRun} from "../../../studio";
+import {useCurrentRun} from "../../../graphics/components/lib/hooks";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
 import {Checkbox} from "./Checkbox";
@@ -15,40 +15,54 @@ const Container = styled(BorderedBox)({
 	userSelect: "none",
 });
 
-const RunNameRow = styled("div")({
+const CurrentRunNameRow = styled("div")({
 	textAlign: "center",
 	gridColumn: "1 / 3",
 });
 
 export const Checklist: FC = () => {
-	const run = useStudioRun();
+	const currentRun = useCurrentRun();
+	const nextRun = useReplicant("next-run");
 	const checklist = useReplicant("checklist");
+	const timer = useReplicant("timer");
 
-	if (!run || !checklist) {
+	if (!currentRun || !checklist || !timer) {
 		return null;
 	}
 
+	const setupNext =
+		timer.timerState === "Running" || timer.timerState === "Finished";
+	const targetRun = setupNext && nextRun ? nextRun : currentRun;
+
 	return (
 		<Container>
-			<RunNameRow>{run.title}</RunNameRow>
-			{checklist.map((item) => (
-				<FormControlLabel
-					key={item.name}
-					control={
-						<Checkbox
-							runPk={run.pk}
-							checklist={item}
-							complete={run.completedChecklist.includes(item.pk)}
+			<CurrentRunNameRow>
+				{setupNext ? "次のゲーム" : "現在のゲーム"} - {targetRun?.title}
+			</CurrentRunNameRow>
+			{checklist?.map((checklist) => {
+				const complete = targetRun.completedChecklist.includes(checklist.pk);
+
+				return (
+					targetRun && (
+						<FormControlLabel
+							key={checklist.name}
+							control={
+								<Checkbox
+									runPk={targetRun.pk}
+									checklist={checklist}
+									complete={complete}
+								/>
+							}
+							label={checklist.name}
+							style={{
+								margin: "0",
+								borderRadius: "3px",
+								border: "1px solid black",
+							}}
 						/>
-					}
-					label={item.name}
-					style={{
-						margin: "0",
-						borderRadius: "3px",
-						border: "1px solid black",
-					}}
-				/>
-			))}
+					)
+				);
+			})}
 		</Container>
 	);
 };
