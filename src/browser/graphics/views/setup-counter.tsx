@@ -23,7 +23,7 @@ import {useReplicant} from "../../use-replicant";
 import {Run} from "../../../nodecg/replicants";
 import {useFitViewport} from "../components/lib/use-fit-viewport";
 import {BoldText, ThinText} from "../components/lib/text";
-import {useCurrentRun, useEnding, useSchedule} from "../components/lib/hooks";
+import {useProgress, useRuns} from "../../runs";
 import {newlineString} from "../components/lib/util";
 import {EventLogo} from "../components/event-logo";
 import {DonationMessage} from "../components/donation-message";
@@ -105,9 +105,8 @@ const save = (saved: Saved) => {
 const Spacer = () => <img src={nextGameSpacer} width={50} height={60}></img>;
 
 const Upcoming = () => {
-	const currentRun = useCurrentRun();
-	const schedule = useSchedule();
-	const ending = useEnding();
+	const {currentRun, ending} = useProgress();
+	const schedule = useRuns();
 
 	// 閉幕表示中 (最後のゲームの次) は「次のゲーム」表示をまるごと消す (#768)。
 	if (!currentRun || !schedule || ending) {

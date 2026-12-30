@@ -1,6 +1,7 @@
 import {klona as clone} from "klona/json";
 import {createContext, useContext, useEffect, useState} from "react";
 import {getStudios} from "../extension/lib/studios";
+import {useRuns} from "./runs";
 import type {Commentator, ReplicantMap} from "../nodecg/replicants";
 
 /** config で設定されたスタジオの一覧 */
@@ -50,8 +51,11 @@ const useReplicantField = <
 	return field;
 };
 
-export const useStudioRun = () =>
-	useReplicantField(`studio:${useStudioId()}`, "run");
+/** このスタジオのゲーム画面に出すゲーム。手で編集した内容を反映したもの */
+export const useStudioRun = () => {
+	const runPk = useReplicantField(`studio:${useStudioId()}`, "runPk");
+	return useRuns()?.find(({pk}) => pk === runPk);
+};
 
 export const useStudioLayout = () =>
 	useReplicantField(`studio:${useStudioId()}`, "layout");

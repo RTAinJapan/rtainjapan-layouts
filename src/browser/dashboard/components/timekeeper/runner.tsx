@@ -5,7 +5,7 @@ import Flag from "@mui/icons-material/Flag";
 import Undo from "@mui/icons-material/Undo";
 import {styled} from "@mui/material/styles";
 import {FC, useState} from "react";
-import {Timer} from "../../../../nodecg/replicants";
+import {Runner as RunnerInfo, Timer} from "../../../../nodecg/replicants";
 import {ColoredButton} from "../lib/colored-button";
 import {EditTimeModal} from "./edit";
 
@@ -51,9 +51,7 @@ const EmptySlot = styled("div")({
 });
 
 type Props = {
-	runnerPk: number | undefined;
-	runner: string | undefined;
-	checklistCompleted: boolean;
+	runner: RunnerInfo | undefined;
 	timer: Timer;
 	index: number;
 };
@@ -61,9 +59,7 @@ type Props = {
 export const Runner: FC<Props> = (props) => {
 	const [isModalOpened, setIsModalOpened] = useState(false);
 
-	const {runnerPk} = props;
-
-	if (!props.runner || runnerPk === undefined) {
+	if (!props.runner?.name) {
 		return (
 			<Container index={props.index}>
 				<EmptySlot>― EMPTY SLOT ―</EmptySlot>
@@ -71,9 +67,8 @@ export const Runner: FC<Props> = (props) => {
 		);
 	}
 
-	const result = props.timer.results.find(
-		(result) => result?.runnerPk === runnerPk,
-	);
+	const runnerPk = props.runner.pk;
+	const result = props.timer.results[runnerPk];
 	const shouldShowResume = Boolean(result);
 	const shouldDisableEdit = !shouldShowResume;
 	const shouldShowFinish = Boolean(!result || result["forfeit"]);
@@ -86,7 +81,7 @@ export const Runner: FC<Props> = (props) => {
 		<Container index={props.index}>
 			<RunnerContainer>
 				<div>
-					<RunnerName>{props.runner}</RunnerName>
+					<RunnerName>{props.runner.name}</RunnerName>
 					<RunnerStatus finished={!shouldShowFinish}>{status}</RunnerStatus>
 				</div>
 				<ButtonContainer>

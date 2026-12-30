@@ -29,13 +29,7 @@ export type MessageMap = {
 	stopTimer: {};
 	resetTimer: {};
 	// スタジオのゲーム画面
-	// source: 配信の現在 / 次のゲーム (編集した内容も含む)、またはスケジュールの RTA の pk
-	"studio:loadRun": {
-		data: {studio: string; source: "current" | "next" | number};
-		error: string;
-	};
-	"studio:refreshRun": {data: {studio: string}; error: string};
-	"studio:modifyRun": {data: {studio: string; run: Run}; error: string};
+	"studio:loadRun": {data: {studio: string; runPk: number}; error: string};
 	"studio:setLayout": {
 		data: {studio: string; layout: string};
 		error: string;
@@ -45,12 +39,13 @@ export type MessageMap = {
 		error: string;
 	};
 	"studio:applyAudioPreset": {data: {studio: string}; error: string};
-	// 配信全体の現在 / 次の RTA (current-run / next-run)
-	setCurrentRunByIndex: {data: number};
+	// ゲームの情報の編集。discardRunEdit は、編集した内容を捨てて schedule の内容に戻す
+	editRun: {data: Run; error: string};
+	discardRunEdit: {data: number; error: string};
+	// 配信全体の現在のゲーム
+	setCurrentRun: {data: number};
 	nextRun: {};
 	previousRun: {};
-	modifyRun: {data: Run; error: string};
-	refreshRun: {data: "current" | "next"};
 	toggleCheckbox: {data: {runPk: number; checkPk: string; checked: boolean}};
 	resetChecklist: {};
 	"obs:connect": {};

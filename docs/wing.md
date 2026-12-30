@@ -15,16 +15,16 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 ## ファイル
 
-| ファイル                                             | 役割                                                                                                             |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `src/extension/wing.ts`                              | WING との通信と判定。`audio-active` / `audio-status` を更新                                                      |
-| `src/extension/wing-names.ts`                        | WING の各チャンネルの名前を読み、`audio-channel-names` を更新                                                    |
-| `src/extension/studio.ts`                            | スタジオの割り当て (`studio:<id>` の `audio`) の書き込みと、プリセットの適用                                     |
-| `src/browser/dashboard/views/wing-audio.tsx`         | ダッシュボード「WING 連携」パネル。接続先・閾値・スタジオごとのプリセットの設定。鉛筆で編集開始 → チェックで確定 |
-| `src/browser/dashboard/components/schedule/edit.tsx` | スタジオの「編集」モーダル内で、走者・解説・ゲーム音のチャンネルを名前の一覧から選ぶ                             |
-| `src/browser/studio.tsx`                             | `useAudioActive(kind, index)` / `useGameOnAir(index)`                                                            |
-| `src/browser/graphics/components/nameplate/`         | `glow` / `gameOnAir` を受けてアイコンを光らせる                                                                  |
-| `schemas/audio-*.json`                               | replicant のスキーマ (型は `npm run schema-types` で生成)                                                        |
+| ファイル                                           | 役割                                                                                                             |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/extension/wing.ts`                            | WING との通信と判定。`audio-active` / `audio-status` を更新                                                      |
+| `src/extension/wing-names.ts`                      | WING の各チャンネルの名前を読み、`audio-channel-names` を更新                                                    |
+| `src/extension/studio.ts`                          | スタジオの割り当て (`studio:<id>` の `audio`) の書き込みと、プリセットの適用                                     |
+| `src/browser/dashboard/views/wing-audio.tsx`       | ダッシュボード「WING 連携」パネル。接続先・閾値・スタジオごとのプリセットの設定。鉛筆で編集開始 → チェックで確定 |
+| `src/browser/dashboard/components/studio/edit.tsx` | スタジオの「編集」モーダル内で、走者・解説・ゲーム音のチャンネルを名前の一覧から選ぶ                             |
+| `src/browser/studio.tsx`                           | `useAudioActive(kind, index)` / `useGameOnAir(index)`                                                            |
+| `src/browser/graphics/components/nameplate/`       | `glow` / `gameOnAir` を受けてアイコンを光らせる                                                                  |
+| `schemas/audio-*.json`                             | replicant のスキーマ (型は `npm run schema-types` で生成)                                                        |
 
 ## Replicant
 

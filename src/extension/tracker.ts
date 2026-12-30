@@ -2,7 +2,6 @@ import WebSocket from "ws";
 import {NodeCG} from "./nodecg";
 import {sheets} from "@googleapis/sheets";
 import {BidChallenge, Donation, Run} from "../nodecg/replicants";
-import {klona as clone} from "klona/json";
 import {zipObject} from "./lib/array";
 import {
 	ANONYMOUS_DONOR,
@@ -56,7 +55,6 @@ export const tracker = async (nodecg: NodeCG) => {
 	const bidChallengeRep = nodecg.Replicant("bid-challenge");
 	const runnersRep = nodecg.Replicant("runners");
 	const donationsRep = nodecg.Replicant("donations");
-	const checklistRep = nodecg.Replicant("checklist");
 
 	const schema = trackerConfig.secure ? "https" : "http";
 	const apiUrl = (path: string) =>
@@ -131,7 +129,6 @@ export const tracker = async (nodecg: NodeCG) => {
 
 	const updateRuns = async () => {
 		try {
-			const prevSchedule = scheduleRep.value ? clone(scheduleRep.value) : [];
 			const [runs, runners, commentators] = await Promise.all([
 				requestList<TrackerRun>("runs/"),
 				requestList<TrackerTalent>("talent/"),
@@ -144,9 +141,6 @@ export const tracker = async (nodecg: NodeCG) => {
 				})
 				.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 				.map<Run>((run, index) => {
-					const prevCompletedChecklist =
-						prevSchedule.find((prevRun) => prevRun.pk === run.id)
-							?.completedChecklist ?? [];
 					const runCommentators = commentators
 						.filter((commentator) => {
 							return commentator.gameCategory.endsWith(`- ${run.id}`);
@@ -183,12 +177,6 @@ export const tracker = async (nodecg: NodeCG) => {
 							runCommentators[1] ?? null,
 						],
 						twitchGameId: run.twitch_name,
-						completedChecklist:
-							checklistRep.value
-								?.filter((checklist) => {
-									return prevCompletedChecklist.includes(checklist.pk);
-								})
-								.map((checklist) => checklist.pk) ?? [],
 					};
 				});
 			runnersRep.value = runners.map((runner) => runner.name);

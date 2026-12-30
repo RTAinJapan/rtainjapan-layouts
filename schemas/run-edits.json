@@ -1,0 +1,7 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+	"type": "object",
+	"description": "ゲームの pk → 手で編集した後の内容 (走者の順番を含む)。あれば schedule の内容の代わりに使う",
+	"additionalProperties": {"$ref": "lib/run.json"},
+	"default": {}
+}

@@ -9,10 +9,11 @@ import {
 	useStudioLayout,
 	useStudioRun,
 } from "../../../studio";
+import {useProgress, useRuns} from "../../../runs";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
 import {ColoredButton} from "../lib/colored-button";
-import {EditRun} from "../schedule/edit";
+import {EditRun} from "./edit";
 import {RunInfo} from "../schedule/run-info";
 import {Typeahead} from "../schedule/typeahead";
 
@@ -44,40 +45,38 @@ export const StudioRun: FC = () => {
 	const run = useStudioRun();
 	const layout = useStudioLayout();
 	const audio = useStudioAudio();
-	const schedule = useReplicant("schedule");
-	const currentRun = useReplicant("current-run");
-	const nextRun = useReplicant("next-run");
+	const runs = useRuns();
+	const edits = useReplicant("run-edits");
+	const {currentRun, nextRun} = useProgress();
 	const [editing, setEditing] = useState<Run>();
 
-	if (!schedule || layout === null) {
+	if (!runs || !edits || layout === null) {
 		return null;
 	}
 
-	const load = (source: "current" | "next" | number, title: string) => {
-		// 読み込むと、このスタジオで編集した内容とマイク・ゲーム音の割り当てが置き換わる
+	const edited = Boolean(run && edits[run.pk]);
+
+	const load = (target: Run) => {
+		// ゲームの情報は共通なので消えないが、マイク・ゲーム音の割り当ては置き換わる
 		if (
 			run &&
 			!confirm(
-				`「${title}」を読み込みます。このスタジオのゲーム「${run.title}」の情報は、編集した内容やマイク・ゲーム音の割り当ても含めて上書きされます。よろしいですか？`,
+				`「${target.title}」を読み込みます。このスタジオのゲーム画面は「${run.title}」から切り替わり、マイク・ゲーム音の割り当てはプリセットで上書きされます。よろしいですか？`,
 			)
 		) {
 			return;
 		}
-		nodecg.sendMessage("studio:loadRun", {studio, source});
+		nodecg.sendMessage("studio:loadRun", {studio, runPk: target.pk});
 	};
 
-	const loadButton = (
-		source: "current" | "next",
-		label: string,
-		target: Run | null | undefined,
-	) => (
+	const loadButton = (label: string, target: Run | undefined) => (
 		<ColoredButton
 			color={blue}
 			ButtonProps={{
 				disabled: !target,
 				title: target?.title,
 				style: {minWidth: 0},
-				onClick: () => target && load(source, target.title),
+				onClick: () => target && load(target),
 			}}
 		>
 			<span style={{minWidth: 0}}>
@@ -95,9 +94,14 @@ export const StudioRun: FC = () => {
 		</ColoredButton>
 	);
 
-	const refresh = () => {
-		if (confirm("編集した内容は破棄されます。ゲームを再読み込みしますか？")) {
-			nodecg.sendMessage("studio:refreshRun", {studio});
+	const discardEdit = () => {
+		if (
+			run &&
+			confirm(
+				"このゲームの編集した内容は、待機画面なども含めて破棄されます。ゲームを再読み込みしますか？",
+			)
+		) {
+			nodecg.sendMessage("discardRunEdit", run.pk);
 		}
 	};
 
@@ -123,16 +127,15 @@ export const StudioRun: FC = () => {
 				</select>
 			</label>
 			<Selection>
-				{loadButton("current", "現在のゲームを読み込む", currentRun)}
-				{loadButton("next", "次のゲームを読み込む", nextRun)}
+				{loadButton("現在のゲームを読み込む", currentRun)}
+				{loadButton("次のゲームを読み込む", nextRun)}
 			</Selection>
-			<Typeahead
-				runs={schedule}
-				buttonLabel='読み込む'
-				onSelect={({pk, title}) => load(pk, title)}
-			/>
+			<Typeahead runs={runs} buttonLabel='読み込む' onSelect={load} />
 			{run ? (
-				<RunInfo run={run} label='ゲーム画面に表示中' />
+				<RunInfo
+					run={run}
+					label={edited ? "ゲーム画面に表示中・編集済み" : "ゲーム画面に表示中"}
+				/>
 			) : (
 				<div style={{placeSelf: "center"}}>ゲームが選ばれていません</div>
 			)}
@@ -141,14 +144,14 @@ export const StudioRun: FC = () => {
 					color={pink}
 					ButtonProps={{
 						disabled: !run,
-						onClick: () => setEditing(run ?? undefined),
+						onClick: () => setEditing(run),
 					}}
 				>
 					編集
 				</ColoredButton>
 				<ColoredButton
 					color={green}
-					ButtonProps={{disabled: !run, onClick: refresh}}
+					ButtonProps={{disabled: !edited, onClick: discardEdit}}
 				>
 					再読み込み
 				</ColoredButton>
@@ -163,9 +166,7 @@ export const StudioRun: FC = () => {
 						onApplyPreset: () =>
 							nodecg.sendMessage("studio:applyAudioPreset", {studio}),
 					}}
-					onSave={(run) =>
-						nodecg.sendMessage("studio:modifyRun", {studio, run})
-					}
+					onSave={(run) => nodecg.sendMessage("editRun", run)}
 					onFinish={() => setEditing(undefined)}
 				/>
 			)}

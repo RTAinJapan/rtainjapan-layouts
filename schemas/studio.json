@@ -8,22 +8,15 @@
 			"type": "string",
 			"description": "game-scene のレイアウト名 (src/extension/lib/layouts.ts)"
 		},
-		"run": {
-			"description": "このスタジオのゲーム画面に出す RTA。未選択なら null",
-			"oneOf": [
-				{
-					"type": "null"
-				},
-				{
-					"$ref": "lib/run.json"
-				}
-			]
+		"runPk": {
+			"type": ["number", "null"],
+			"description": "このスタジオのゲーム画面に出すゲームの pk。未選択なら null。内容は schedule と run-edits から引く"
 		},
 		"audio": {
 			"$ref": "#/definitions/audioAssignment"
 		}
 	},
-	"required": ["layout", "run", "audio"],
+	"required": ["layout", "runPk", "audio"],
 	"definitions": {
 		"stripOrNull": {
 			"type": ["string", "null"],
@@ -62,7 +55,7 @@
 	},
 	"default": {
 		"layout": "4x3-1",
-		"run": null,
+		"runPk": null,
 		"audio": {
 			"runners": [],
 			"commentators": [],

@@ -3,9 +3,9 @@ import Pause from "@mui/icons-material/Pause";
 import PlayArrow from "@mui/icons-material/PlayArrow";
 import Refresh from "@mui/icons-material/Refresh";
 import {styled} from "@mui/material/styles";
-import {FC, useEffect, useState} from "react";
-import {v4 as uuidv4} from "uuid";
+import {FC, useState} from "react";
 import {useTimer} from "../../../graphics/components/lib/hooks";
+import {useProgress} from "../../../runs";
 import {useReplicant} from "../../../use-replicant";
 import {BorderedBox} from "../lib/bordered-box";
 import {ColoredButton} from "../lib/colored-button";
@@ -71,31 +71,13 @@ const resetTimer = () => {
 	}
 };
 
-type Runner = {
-	id: string;
-	pk: number | undefined;
-	name: string;
-};
-
 export const Timekeeper: FC = () => {
 	const timer = useTimer();
-	const currentRun = useReplicant("current-run");
+	const {currentRun, ending} = useProgress();
+	const checklistProgress = useReplicant("checklist-progress");
 	const checklist = useReplicant("checklist");
-	const ending = useReplicant("ending");
 
 	const [isModalOpened, setIsModalOpened] = useState<boolean>(false);
-
-	const [runners, setRunners] = useState<Runner[]>([]);
-
-	useEffect(() => {
-		setRunners(
-			Array.from({length: 4}).map((_, index) => ({
-				pk: currentRun?.runners[index]?.pk,
-				name: currentRun?.runners[index]?.name || "",
-				id: uuidv4(),
-			})),
-		);
-	}, [currentRun]);
 
 	// 全ゲーム完了 (閉幕) 状態。タイマー欄は黒枠を残したまま「全ゲーム完了」を表示し、
 	// 真っ白で「表示されていない (バグ?)」と見えないようにする (#768)。
@@ -107,12 +89,12 @@ export const Timekeeper: FC = () => {
 		);
 	}
 
-	if (!currentRun || !checklist || !timer) {
+	if (!currentRun || !checklist || !checklistProgress || !timer) {
 		return null;
 	}
 
 	const checklistPks = checklist.map((check) => check.pk);
-	const completedChecklist = currentRun.completedChecklist;
+	const completedChecklist = checklistProgress[currentRun.pk] ?? [];
 	const checklistComplete = checklistPks.every((pk) =>
 		completedChecklist.includes(pk),
 	);
@@ -183,16 +165,17 @@ export const Timekeeper: FC = () => {
 				</ColoredButton>
 			</CtrlsContainer>
 			<RunnersContainer>
-				{runners.map((runner, index) => (
-					<Runner
-						key={runner.id}
-						checklistCompleted={checklistComplete}
-						index={index}
-						runnerPk={runner.pk}
-						runner={runner.name}
-						timer={timer}
-					/>
-				))}
+				{Array.from({length: 4}, (_, index) => {
+					const runner = currentRun.runners[index];
+					return (
+						<Runner
+							key={runner?.pk ?? `empty${index}`}
+							index={index}
+							runner={runner}
+							timer={timer}
+						/>
+					);
+				})}
 			</RunnersContainer>
 
 			<EditTimeModal

@@ -49,9 +49,7 @@ const RunnerRow = styled("div")({
 // 列: 名前 / Twitch / Twitter / YouTube (4×等幅) / カメラ / 並べ替え / マイク / ゲーム音
 // 並べ替えは人物情報側の操作なのでオーディオ列の左に置く。
 // 解説行はカメラ・ゲーム音ch のセルを空 div で埋めて縦位置を揃える。
-// 並べ替え / マイク / ゲーム音の列は、スタジオの編集 (audio を渡したとき) だけ出す。
-const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px";
-const STUDIO_GRID_COLUMNS = "44px 215px 215px";
+const PERSON_GRID_COLUMNS = "repeat(4, minmax(0, 1fr)) 120px 44px 215px 215px";
 
 // 走者=青枠 / 解説=緑枠の枠線色 (パステル寄りの淡い色)
 const ACCENT_RUNNER = "#90caf9";
@@ -59,12 +57,10 @@ const ACCENT_COMMENTATOR = "#a5d6a7";
 
 // 各人の情報を Paper で囲って 1 行の塊を明確にする。accent で枠色を出し分ける。
 const PersonRow = styled(Paper, {
-	shouldForwardProp: (prop) => prop !== "accent" && prop !== "audio",
-})<{accent: string; audio: boolean}>(({accent, audio}) => ({
+	shouldForwardProp: (prop) => prop !== "accent",
+})<{accent: string}>(({accent}) => ({
 	display: "grid",
-	gridTemplateColumns: audio
-		? `${PERSON_GRID_COLUMNS} ${STUDIO_GRID_COLUMNS}`
-		: PERSON_GRID_COLUMNS,
+	gridTemplateColumns: PERSON_GRID_COLUMNS,
 	gap: "8px",
 	alignItems: "center",
 	padding: "8px",
@@ -91,10 +87,9 @@ const Switch: React.FC<{defaultValue: boolean; onChange: Function}> = (
 
 interface Props {
 	defaultValue: Run;
-	// スタジオの WING のマイク・ゲーム音の割り当て。渡さなければ、割り当ての欄と
-	// 並べ替えのボタンを出さない (並び順はスタジオで決めるため)。
+	// WING のマイク・ゲーム音の割り当て。このスタジオだけに効き、
 	// 選んだ時点で反映される (「更新」を待たない)
-	audio?: {
+	audio: {
 		value: Studio["audio"] | null;
 		onChange(value: Studio["audio"]): void;
 		onApplyPreset(): void;
@@ -316,9 +311,9 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 		const fill = (arr: Strip[] | undefined, length: number) =>
 			Array.from({length}, (_, i) => arr?.[i] ?? null);
 		return {
-			runners: fill(audio?.value?.runners, run.runners.length),
-			commentators: fill(audio?.value?.commentators, run.commentators.length),
-			games: fill(audio?.value?.games, run.runners.length),
+			runners: fill(audio.value?.runners, run.runners.length),
+			commentators: fill(audio.value?.commentators, run.commentators.length),
+			games: fill(audio.value?.games, run.runners.length),
 		};
 	};
 
@@ -353,7 +348,7 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 			}
 		}
 		next[kind][idx] = value;
-		audio?.onChange(next);
+		audio.onChange(next);
 	};
 
 	// そのストリップをいま使っている、自分以外の人
@@ -376,17 +371,16 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 	const audioChField = (
 		kind: "runners" | "commentators" | "games",
 		idx: number,
-	) =>
-		audio && (
-			<AudioChannelSelect
-				label={kind === "games" ? "ゲーム音" : "マイク"}
-				kind={kind === "games" ? "game" : "mic"}
-				value={audioChannels()[kind][idx] ?? null}
-				names={channelNames}
-				usedBy={usedBy(kind, idx)}
-				onValue={(strip) => setAudioCh(kind, idx, strip)}
-			/>
-		);
+	) => (
+		<AudioChannelSelect
+			label={kind === "games" ? "ゲーム音" : "マイク"}
+			kind={kind === "games" ? "game" : "mic"}
+			value={audioChannels()[kind][idx] ?? null}
+			names={channelNames}
+			usedBy={usedBy(kind, idx)}
+			onValue={(strip) => setAudioCh(kind, idx, strip)}
+		/>
+	);
 
 	return (
 		<ThemeProvider theme={theme}>
@@ -433,23 +427,17 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 							}}
 						/>
 					</RunnerRow>
-					{audio && (
-						<Button
-							size='small'
-							style={{justifySelf: "end"}}
-							onClick={audio.onApplyPreset}
-						>
-							マイク・ゲーム音をプリセットに戻す
-						</Button>
-					)}
+
+					<Button
+						size='small'
+						style={{justifySelf: "end"}}
+						onClick={audio.onApplyPreset}
+					>
+						マイク・ゲーム音をプリセットに戻す
+					</Button>
 					{run.runners.map((runner, index) => {
 						return (
-							<PersonRow
-								key={runner.pk}
-								accent={ACCENT_RUNNER}
-								audio={Boolean(audio)}
-								elevation={0}
-							>
+							<PersonRow key={runner.pk} accent={ACCENT_RUNNER} elevation={0}>
 								<TextField
 									label={`走者${index + 1} 名前`}
 									value={runner.name}
@@ -503,36 +491,35 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 									</div>
 								</FormControl>
 								{/* 並べ替えは人物情報側の操作。オーディオ列の左に配置 */}
-								{audio && (
-									<div
-										style={{
-											placeSelf: "center",
-											display: "grid",
-											gridTemplateRows: "1fr 1fr",
-										}}
-									>
-										{index !== 0 && (
-											<IconButton
-												style={{gridRow: "1 / 2"}}
-												onClick={() => {
-													swapRunner(index, index - 1);
-												}}
-											>
-												<IconUp />
-											</IconButton>
-										)}
-										{index !== run.runners.length - 1 && (
-											<IconButton
-												style={{gridRow: "2 / 3"}}
-												onClick={() => {
-													swapRunner(index, index + 1);
-												}}
-											>
-												<IconDown />
-											</IconButton>
-										)}
-									</div>
-								)}
+
+								<div
+									style={{
+										placeSelf: "center",
+										display: "grid",
+										gridTemplateRows: "1fr 1fr",
+									}}
+								>
+									{index !== 0 && (
+										<IconButton
+											style={{gridRow: "1 / 2"}}
+											onClick={() => {
+												swapRunner(index, index - 1);
+											}}
+										>
+											<IconUp />
+										</IconButton>
+									)}
+									{index !== run.runners.length - 1 && (
+										<IconButton
+											style={{gridRow: "2 / 3"}}
+											onClick={() => {
+												swapRunner(index, index + 1);
+											}}
+										>
+											<IconDown />
+										</IconButton>
+									)}
+								</div>
 								{audioChField("runners", index)}
 								{audioChField("games", index)}
 							</PersonRow>
@@ -545,12 +532,7 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 							name: "",
 						};
 						return (
-							<PersonRow
-								key={index}
-								accent={ACCENT_COMMENTATOR}
-								audio={Boolean(audio)}
-								elevation={0}
-							>
+							<PersonRow key={index} accent={ACCENT_COMMENTATOR} elevation={0}>
 								<TextField
 									label={`解説${index + 1} 名前`}
 									value={commentator.name ?? ""}
@@ -594,40 +576,39 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 								{/* カメラ列は解説に無いので空セルで揃える */}
 								<div />
 								{/* 並べ替えは人物情報側の操作。オーディオ列の左に配置 */}
-								{audio && (
-									<div
-										style={{
-											placeSelf: "center",
-											display: "grid",
-											gridTemplateRows: "1fr 1fr",
-										}}
-									>
-										{index !== 0 && (
-											<IconButton
-												style={{gridRow: "1 / 2"}}
-												onClick={() => {
-													swapCommentator(index, index - 1);
-												}}
-											>
-												<IconUp />
-											</IconButton>
-										)}
-										{index !== run.commentators.length - 1 && (
-											<IconButton
-												style={{gridRow: "2 / 3"}}
-												onClick={() => {
-													swapCommentator(index, index + 1);
-												}}
-											>
-												<IconDown />
-											</IconButton>
-										)}
-									</div>
-								)}
+
+								<div
+									style={{
+										placeSelf: "center",
+										display: "grid",
+										gridTemplateRows: "1fr 1fr",
+									}}
+								>
+									{index !== 0 && (
+										<IconButton
+											style={{gridRow: "1 / 2"}}
+											onClick={() => {
+												swapCommentator(index, index - 1);
+											}}
+										>
+											<IconUp />
+										</IconButton>
+									)}
+									{index !== run.commentators.length - 1 && (
+										<IconButton
+											style={{gridRow: "2 / 3"}}
+											onClick={() => {
+												swapCommentator(index, index + 1);
+											}}
+										>
+											<IconDown />
+										</IconButton>
+									)}
+								</div>
 								{/* 解説不在でもマイク欄は常に表示し、走者と縦位置を揃える */}
 								{audioChField("commentators", index)}
 								{/* ゲーム音の列は解説に無いので空セル */}
-								{audio && <div />}
+								<div />
 							</PersonRow>
 						);
 					})}

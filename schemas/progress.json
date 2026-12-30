@@ -1,0 +1,18 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+	"type": "object",
+	"additionalProperties": false,
+	"description": "配信の進行。次のゲームは schedule の順番で決まるので持たない",
+	"properties": {
+		"currentRunPk": {
+			"type": ["number", "null"],
+			"description": "現在のゲームの pk。schedule をまだ取り込んでいなければ null"
+		},
+		"ending": {
+			"type": "boolean",
+			"description": "最終ゲームの次 (閉幕) に進み、ゲーム表示を消している状態か"
+		}
+	},
+	"required": ["currentRunPk", "ending"],
+	"default": {"currentRunPk": null, "ending": false}
+}

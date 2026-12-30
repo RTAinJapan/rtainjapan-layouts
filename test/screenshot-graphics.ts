@@ -26,6 +26,7 @@ import {
 	startTimer,
 	audioGlowState,
 	audioGlowLayouts,
+	sampleRun,
 	sampleStudio,
 } from "./fixtures/sample-data";
 import {LAYOUTS} from "../src/extension/lib/layouts";
@@ -336,9 +337,10 @@ async function main() {
 	for (const variation of commentatorVariations) {
 		console.log(`seeding commentator variation: ${variation.label}`);
 		const run = {
-			...sampleStudio.run,
+			...sampleRun,
 			commentators: variation.commentators,
 		};
+		await reseed(page, {"run-edits": {[run.pk]: run}});
 		for (const layout of commentatorVariationLayouts) {
 			const out = path.join(
 				SCREENSHOT_DIR,
@@ -346,7 +348,7 @@ async function main() {
 				`game-${layout}-${variation.label}.png`,
 			);
 			try {
-				await shootGame({layout, run}, out);
+				await shootGame({layout}, out);
 			} catch (e) {
 				failures.push(
 					`variations/${layout}/${variation.label}: ${(e as Error).message}`,

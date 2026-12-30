@@ -1,6 +1,6 @@
 import {Checklist} from "./generated/checklist";
-import {CurrentRun} from "./generated/current-run";
-import {NextRun} from "./generated/next-run";
+import {ChecklistProgress} from "./generated/checklist-progress";
+import {RunEdits} from "./generated/run-edits";
 import {Schedule} from "./generated/schedule";
 import {Tweets} from "./generated/tweets";
 import {TweetsTemp} from "./generated/tweets-temp";
@@ -32,14 +32,14 @@ import {AudioActive} from "./generated/audio-active";
 import {AudioChannelNames} from "./generated/audio-channel-names";
 import {AudioConfig} from "./generated/audio-config";
 import {AudioStatus} from "./generated/audio-status";
-import {Ending} from "./generated/ending";
+import {Progress} from "./generated/progress";
 import {SetupCounter} from "./generated/setup-counter";
 import {SceneSwitch} from "./generated/scene-switch";
 import {ObsTransitionDurations} from "./generated/obs-transition-durations";
 import {TrackerWebsocketStatus} from "./generated/tracker-websocket-status";
 
-type Run = NonNullable<CurrentRun>;
-type RunnerResult = NonNullable<Timer["results"][number]>;
+type Run = Schedule[number];
+type RunnerResult = Timer["results"][string];
 type Runner = Run["runners"][number];
 type Commentator = NonNullable<Run["commentators"][number]>;
 
@@ -58,8 +58,8 @@ type Assets = {
 
 type ReplicantMap = {
 	checklist: Checklist;
-	"current-run": CurrentRun;
-	"next-run": NextRun;
+	"checklist-progress": ChecklistProgress;
+	"run-edits": RunEdits;
 	schedule: Schedule;
 	spotify: Spotify;
 	spreadsheet: Spreadsheet;
@@ -98,7 +98,7 @@ type ReplicantMap = {
 	"audio-channel-names": AudioChannelNames;
 	"audio-config": AudioConfig;
 	"audio-status": AudioStatus;
-	ending: Ending;
+	progress: Progress;
 	"setup-counter": SetupCounter;
 	"scene-switch": SceneSwitch;
 	"obs-transition-durations": ObsTransitionDurations;
@@ -109,8 +109,7 @@ type ReplicantMap = {
 export type {
 	ReplicantMap,
 	Checklist,
-	CurrentRun,
-	NextRun,
+	RunEdits,
 	Schedule,
 	Tweets,
 	TweetsTemp,
