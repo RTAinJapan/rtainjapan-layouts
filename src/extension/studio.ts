@@ -60,6 +60,37 @@ export const studio = (nodecg: NodeCG, studios: Studios) => {
 		};
 	};
 
+	// タイマーを操作する配信担当ダッシュボードとゲーム画面で走者の順番が揃うよう、
+	// 現在 / 次のゲームの順番を、そのゲームを読み込んでいるスタジオに合わせる。
+	// 複数のスタジオが同じゲームを読み込んでいたら、config で先に書いたスタジオに合わせる
+	const syncRunnerOrder = () => {
+		for (const targetRep of [currentRunRep, nextRunRep]) {
+			const target = targetRep.value;
+			const source = studios.find(
+				({rep}) => target && rep.value?.run?.pk === target.pk,
+			)?.rep.value?.run;
+			if (!target || !source) {
+				continue;
+			}
+			const order = source.runners.map(({pk}) => pk);
+			const rank = (pk: number) => {
+				const index = order.indexOf(pk);
+				return index < 0 ? order.length : index;
+			};
+			const sorted = [...target.runners].sort(
+				(a, b) => rank(a.pk) - rank(b.pk),
+			);
+			if (sorted.some(({pk}, i) => pk !== target.runners[i]?.pk)) {
+				target.runners = clone(sorted);
+			}
+		}
+	};
+	for (const {rep} of studios) {
+		rep.on("change", syncRunnerOrder);
+	}
+	currentRunRep.on("change", syncRunnerOrder);
+	nextRunRep.on("change", syncRunnerOrder);
+
 	type StudioMessage = Extract<keyof MessageMap, `studio:${string}`>;
 
 	// 失敗したら理由をログに残し、送り主にも返す

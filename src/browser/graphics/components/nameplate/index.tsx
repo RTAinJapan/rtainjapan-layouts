@@ -21,10 +21,7 @@ export const NamePlate = ({
 	...props
 }: Props) => {
 	const currentRun = useStudioRun();
-	const result = useRunnerResult(
-		currentRun?.pk,
-		currentRun?.runners[index]?.pk,
-	);
+	const result = useRunnerResult(currentRun?.runners[index]?.pk);
 	// runners / commentators 共通で「対象の人物が喋っているか」(マイク) を取り、
 	// 各 UI 側でマイクアイコンの色を切り替える。
 	const active = useAudioActive(kind, index);

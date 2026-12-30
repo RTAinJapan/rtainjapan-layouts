@@ -73,6 +73,7 @@ const resetTimer = () => {
 
 type Runner = {
 	id: string;
+	pk: number | undefined;
 	name: string;
 };
 
@@ -89,6 +90,7 @@ export const Timekeeper: FC = () => {
 	useEffect(() => {
 		setRunners(
 			Array.from({length: 4}).map((_, index) => ({
+				pk: currentRun?.runners[index]?.pk,
 				name: currentRun?.runners[index]?.name || "",
 				id: uuidv4(),
 			})),
@@ -124,7 +126,7 @@ export const Timekeeper: FC = () => {
 
 	const closeModal = (value?: string) => {
 		if (value) {
-			nodecg.sendMessage("editTime", {index: "master", newTime: value});
+			nodecg.sendMessage("editTime", {runnerPk: "master", newTime: value});
 		}
 		setIsModalOpened(false);
 	};
@@ -186,6 +188,7 @@ export const Timekeeper: FC = () => {
 						key={runner.id}
 						checklistCompleted={checklistComplete}
 						index={index}
+						runnerPk={runner.pk}
 						runner={runner.name}
 						timer={timer}
 					/>

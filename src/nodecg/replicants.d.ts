@@ -39,6 +39,7 @@ import {ObsTransitionDurations} from "./generated/obs-transition-durations";
 import {TrackerWebsocketStatus} from "./generated/tracker-websocket-status";
 
 type Run = NonNullable<CurrentRun>;
+type RunnerResult = NonNullable<Timer["results"][number]>;
 type Runner = Run["runners"][number];
 type Commentator = NonNullable<Run["commentators"][number]>;
 
@@ -114,6 +115,7 @@ export type {
 	Tweets,
 	TweetsTemp,
 	Timer,
+	RunnerResult,
 	Studio,
 	Spotify,
 	Spreadsheet,

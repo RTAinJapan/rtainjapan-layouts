@@ -1,4 +1,3 @@
-import {Timer} from "../../../../nodecg/replicants";
 import {useReplicant} from "../../../use-replicant";
 
 // 配信全体の現在のゲーム。ゲーム画面の RTA は useStudioRun を使う
@@ -19,21 +18,17 @@ export const useTimer = () => {
 };
 
 /**
- * 走者の完走タイム。timer.results は current-run の走者の順に並ぶが、ゲーム画面の
- * 走者の順番はスタジオごとに変えられるので、順番ではなく走者の pk で探す。
- * 現在のゲームと違うゲームを準備しているスタジオでは、タイムを出さない。
+ * 走者の完走タイム。ゲーム画面の走者の順番はスタジオごとに変えられるので、
+ * 順番ではなく走者の pk で探す。
  */
-export const useRunnerResult = (
-	runPk: number | undefined,
-	runnerPk: number | undefined,
-) => {
-	const currentRun = useCurrentRun();
+export const useRunnerResult = (runnerPk: number | undefined) => {
 	const timer = useTimer();
-	if (!currentRun || !timer || currentRun.pk !== runPk) {
+	if (runnerPk === undefined) {
 		return undefined;
 	}
-	const index = currentRun.runners.findIndex(({pk}) => pk === runnerPk);
-	return (timer.results[index] ?? undefined) as Timer | undefined;
+	return (
+		timer?.results.find((result) => result?.runnerPk === runnerPk) ?? undefined
+	);
 };
 
 // 最終ゲームの次 (閉幕) に進み、ゲーム表示を消している状態か (#768)。

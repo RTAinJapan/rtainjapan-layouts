@@ -50,6 +50,28 @@ const useReplicantField = <
 	return field;
 };
 
+/**
+ * このゲームを読み込んでいるスタジオ。複数あれば config で先に書いたもの。
+ * 走者の順番はこのスタジオに合わせる (extension の syncRunnerOrder と同じ選び方)。
+ */
+export const useStudioOfRun = (runPk: number | undefined) => {
+	const [runPks, setRunPks] = useState<Record<string, number | undefined>>({});
+
+	useEffect(() => {
+		const unsubscribes = studios.map(({id}) => {
+			const replicant = nodecg.Replicant(`studio:${id}`);
+			const handler = (value: ReplicantMap[`studio:${string}`] | undefined) => {
+				setRunPks((old) => ({...old, [id]: value?.run?.pk}));
+			};
+			replicant.on("change", handler);
+			return () => replicant.removeListener("change", handler);
+		});
+		return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
+	}, []);
+
+	return studios.find(({id}) => runPk !== undefined && runPks[id] === runPk);
+};
+
 export const useStudioRun = () =>
 	useReplicantField(`studio:${useStudioId()}`, "run");
 

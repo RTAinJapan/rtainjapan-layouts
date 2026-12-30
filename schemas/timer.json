@@ -38,6 +38,10 @@
 						"type": "object",
 						"additionalProperties": false,
 						"properties": {
+							"runnerPk": {
+								"type": "number",
+								"description": "走者の pk。誰のタイムかは、配列の順番ではなくこの値で決まる"
+							},
 							"raw": {"type": "number", "default": 0},
 							"hours": {"type": "number", "default": 0},
 							"minutes": {"type": "number", "default": 0},

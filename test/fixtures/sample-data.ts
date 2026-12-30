@@ -139,6 +139,7 @@ export const finishedTimer = {
 	results: [
 		// 1着
 		{
+			runnerPk: 1,
 			raw: 1931,
 			hours: 0,
 			minutes: 32,
@@ -151,6 +152,7 @@ export const finishedTimer = {
 		},
 		// 2着
 		{
+			runnerPk: 2,
 			raw: 2142,
 			hours: 0,
 			minutes: 35,
@@ -163,6 +165,7 @@ export const finishedTimer = {
 		},
 		// 3着
 		{
+			runnerPk: 3,
 			raw: 2285,
 			hours: 0,
 			minutes: 38,
@@ -175,6 +178,7 @@ export const finishedTimer = {
 		},
 		// リタイア
 		{
+			runnerPk: 4,
 			raw: 1500,
 			hours: 0,
 			minutes: 25,

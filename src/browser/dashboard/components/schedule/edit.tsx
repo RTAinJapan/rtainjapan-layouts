@@ -98,6 +98,8 @@ interface Props {
 		onChange(value: Studio["audio"]): void;
 		onApplyPreset(): void;
 	};
+	// 渡すと、走者の並べ替えができなくなり、代わりにこの説明を出す
+	runnerOrderNote?: string | undefined;
 	onSave(run: Run): Promise<void>;
 	onFinish(): void;
 }
@@ -226,7 +228,13 @@ const AudioChannelSelect: FC<{
 	);
 };
 
-export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
+export const EditRun: FC<Props> = ({
+	defaultValue,
+	audio,
+	runnerOrderNote,
+	onSave,
+	onFinish,
+}) => {
 	const [run, setRun] = useState(() => cloneDeep(defaultValue));
 
 	const updateRunnerInfo = <T extends keyof Runner>(
@@ -509,7 +517,7 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 										gridTemplateRows: "1fr 1fr",
 									}}
 								>
-									{index !== 0 && (
+									{!runnerOrderNote && index !== 0 && (
 										<IconButton
 											style={{gridRow: "1 / 2"}}
 											onClick={() => {
@@ -519,7 +527,7 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 											<IconUp />
 										</IconButton>
 									)}
-									{index !== run.runners.length - 1 && (
+									{!runnerOrderNote && index !== run.runners.length - 1 && (
 										<IconButton
 											style={{gridRow: "2 / 3"}}
 											onClick={() => {
@@ -536,6 +544,7 @@ export const EditRun: FC<Props> = ({defaultValue, audio, onSave, onFinish}) => {
 						);
 					})}
 
+					{runnerOrderNote && <div>{runnerOrderNote}</div>}
 					{/* 解説 */}
 					{run.commentators.map((maybeCommentator, index) => {
 						const commentator = maybeCommentator ?? {

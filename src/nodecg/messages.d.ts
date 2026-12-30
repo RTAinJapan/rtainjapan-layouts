@@ -21,9 +21,10 @@ export type MessageMap = {
 	"spotify:login": {result: string};
 	discardTweet: {data: string};
 	selectTweet: {data: string};
-	completeRunner: {data: {index: number; forfeit: boolean}};
+	// 走者は、順番ではなく pk で指定する
+	completeRunner: {data: {runnerPk: number; forfeit: boolean}};
 	resumeRunner: {data: number};
-	editTime: {data: {index: number | "master"; newTime: string}};
+	editTime: {data: {runnerPk: number | "master"; newTime: string}};
 	startTimer: {data?: false};
 	stopTimer: {};
 	resetTimer: {};

@@ -92,6 +92,16 @@ export const timekeeping = (nodecg: NodeCG) => {
 	};
 
 	/**
+	 * Finds the slot which has the result of the runner.
+	 * The order of results is not related to the order of runners.
+	 * @returns -1 if the runner has no result yet.
+	 */
+	const findResultIndex = (runnerPk: number) =>
+		timerRep.value?.results.findIndex(
+			(result) => result?.runnerPk === runnerPk,
+		) ?? -1;
+
+	/**
 	 * Re-calculates the podium place for all runners.
 	 */
 	const recalcPlaces = () => {
@@ -129,10 +139,7 @@ export const timekeeping = (nodecg: NodeCG) => {
 		// 全ての走者のresultが入ってるかをチェックし、入ってたらマスタータイマーを止める
 		// 名前が入ってない走者は無視する
 		const allRunnersFinished = currentRunRep.value.runners.every(
-			(runner, index) =>
-				Boolean(
-					!runner.name || (timerRep.value && timerRep.value.results[index]),
-				),
+			(runner) => !runner.name || findResultIndex(runner.pk) >= 0,
 		);
 		const onSlotRunnersAreFinished = timerRep.value.results.every(
 			(result) => result !== null,
@@ -145,17 +152,26 @@ export const timekeeping = (nodecg: NodeCG) => {
 
 	/**
 	 * Marks a runner as complete.
-	 * @param data.index - The runner to modify.
+	 * @param data.runnerPk - The runner to modify.
 	 * @param data.forfeit - Whether or not the runner forfeit.
 	 */
-	const completeRunner = (data: {index: number; forfeit: boolean}) => {
+	const completeRunner = (data: {runnerPk: number; forfeit: boolean}) => {
 		if (!timerRep.value) {
 			return;
 		}
-		if (!timerRep.value.results[data.index]) {
-			timerRep.value.results[data.index] = newTimer(timerRep.value.raw);
+		let index = findResultIndex(data.runnerPk);
+		if (index < 0) {
+			// 空いている枠に入れる
+			index = timerRep.value.results.indexOf(null);
+			if (index < 0) {
+				return;
+			}
+			timerRep.value.results[index] = {
+				...newTimer(timerRep.value.raw),
+				runnerPk: data.runnerPk,
+			};
 		}
-		const result = timerRep.value.results[data.index];
+		const result = timerRep.value.results[index];
 		if (result) {
 			result["forfeit"] = data.forfeit;
 			recalcPlaces();
@@ -164,10 +180,11 @@ export const timekeeping = (nodecg: NodeCG) => {
 
 	/**
 	 * Marks a runner as still running.
-	 * @param index - The runner to modify.
+	 * @param runnerPk - The runner to modify.
 	 */
-	const resumeRunner = (index: number) => {
-		if (!timerRep.value) {
+	const resumeRunner = (runnerPk: number) => {
+		const index = findResultIndex(runnerPk);
+		if (!timerRep.value || index < 0) {
 			return;
 		}
 		timerRep.value.results[index] = null;
@@ -184,14 +201,14 @@ export const timekeeping = (nodecg: NodeCG) => {
 
 	/**
 	 * Edits the final time of a results.
-	 * @param index - The runner to modify time of.
+	 * @param runnerPk - The runner to modify time of.
 	 * @param newTime - A hh:mm:ss/mm:ss formatted new time.
 	 */
 	const editTime = ({
-		index,
+		runnerPk,
 		newTime,
 	}: {
-		index: number | "master";
+		runnerPk: number | "master";
 		newTime: string;
 	}) => {
 		if (!timerRep.value || !currentRunRep.value) {
@@ -206,11 +223,11 @@ export const timekeeping = (nodecg: NodeCG) => {
 			return;
 		}
 
-		if (index === "master") {
+		if (runnerPk === "master") {
 			setSeconds(timerRep.value, newSeconds);
 			return;
 		}
-		const result = timerRep.value.results[index];
+		const result = timerRep.value.results[findResultIndex(runnerPk)];
 		if (!result) {
 			return;
 		}

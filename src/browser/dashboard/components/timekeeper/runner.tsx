@@ -51,6 +51,7 @@ const EmptySlot = styled("div")({
 });
 
 type Props = {
+	runnerPk: number | undefined;
 	runner: string | undefined;
 	checklistCompleted: boolean;
 	timer: Timer;
@@ -60,7 +61,9 @@ type Props = {
 export const Runner: FC<Props> = (props) => {
 	const [isModalOpened, setIsModalOpened] = useState(false);
 
-	if (!props.runner) {
+	const {runnerPk} = props;
+
+	if (!props.runner || runnerPk === undefined) {
 		return (
 			<Container index={props.index}>
 				<EmptySlot>― EMPTY SLOT ―</EmptySlot>
@@ -68,7 +71,9 @@ export const Runner: FC<Props> = (props) => {
 		);
 	}
 
-	const result = props.timer.results[props.index];
+	const result = props.timer.results.find(
+		(result) => result?.runnerPk === runnerPk,
+	);
 	const shouldShowResume = Boolean(result);
 	const shouldDisableEdit = !shouldShowResume;
 	const shouldShowFinish = Boolean(!result || result["forfeit"]);
@@ -92,7 +97,7 @@ export const Runner: FC<Props> = (props) => {
 								fullWidth: true,
 								onClick: () => {
 									nodecg.sendMessage("completeRunner", {
-										index: props.index,
+										runnerPk,
 										forfeit: false,
 									});
 								},
@@ -109,7 +114,7 @@ export const Runner: FC<Props> = (props) => {
 							ButtonProps={{
 								fullWidth: true,
 								onClick: () => {
-									nodecg.sendMessage("resumeRunner", props.index);
+									nodecg.sendMessage("resumeRunner", runnerPk);
 								},
 								disabled: timerIsZero,
 							}}
@@ -125,7 +130,7 @@ export const Runner: FC<Props> = (props) => {
 								fullWidth: true,
 								onClick: () => {
 									nodecg.sendMessage("completeRunner", {
-										index: props.index,
+										runnerPk,
 										forfeit: true,
 									});
 								},
@@ -156,7 +161,7 @@ export const Runner: FC<Props> = (props) => {
 					onFinish={(value?: string) => {
 						if (value) {
 							nodecg.sendMessage("editTime", {
-								index: props.index,
+								runnerPk,
 								newTime: value,
 							});
 						}

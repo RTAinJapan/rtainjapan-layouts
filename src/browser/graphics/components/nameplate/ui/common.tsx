@@ -1,9 +1,13 @@
-import {Commentator, Runner, Timer} from "../../../../../nodecg/replicants";
+import {
+	Commentator,
+	Runner,
+	RunnerResult,
+} from "../../../../../nodecg/replicants";
 
 export type CommonProps = {
 	kind: "runners" | "commentators";
 	person: Runner | Commentator | undefined;
-	result: Timer | undefined;
+	result: RunnerResult | undefined;
 	race: boolean;
 	style?: React.CSSProperties;
 	/** WING のマイク音量検知でマイクアイコンを発光させる */

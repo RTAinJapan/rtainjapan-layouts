@@ -1,7 +1,11 @@
 import {HTMLAttributes, useContext, useRef} from "react";
 import {ThinText, TimerText} from "../../lib/text";
 import {background, border, text} from "../../../styles/colors";
-import {Commentator, Runner, Timer} from "../../../../../nodecg/replicants";
+import {
+	Commentator,
+	Runner,
+	RunnerResult,
+} from "../../../../../nodecg/replicants";
 import iconRunner from "../../../images/icon/icon_runner.svg";
 import iconRunnerLit from "../../../images/icon/icon_runner_lit.svg";
 import iconCommentator from "../../../images/icon/icon_commentary.svg";
@@ -111,7 +115,7 @@ export const SingleRowNameplate = ({
 }: {
 	kind: "runners" | "commentators";
 	person?: Runner | Commentator;
-	result?: Timer;
+	result?: RunnerResult;
 	style?: HTMLAttributes<HTMLDivElement>["style"];
 	glow?: boolean;
 	race?: boolean;
