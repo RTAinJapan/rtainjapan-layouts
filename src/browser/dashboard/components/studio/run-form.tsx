@@ -10,6 +10,8 @@ import {useReplicant} from "../../../use-replicant";
 import Switch from "@mui/material/Switch";
 import IconUp from "@mui/icons-material/KeyboardArrowUp";
 import IconDown from "@mui/icons-material/KeyboardArrowDown";
+import iconRunner from "../../../graphics/images/icon/icon_runner.svg";
+import iconCommentator from "../../../graphics/images/icon/icon_commentary.svg";
 import {isEqual} from "lodash";
 import {
 	STRIP_COUNTS,
@@ -90,14 +92,33 @@ const Table = styled("table")({
 	},
 });
 
-const Badge = styled("span")<{kind: "runner" | "commentator"}>(({kind}) => ({
-	display: "inline-block",
-	padding: "4px 10px",
-	borderRadius: "4px",
-	fontSize: "15px",
-	whiteSpace: "nowrap",
-	background: kind === "runner" ? "#bbdefb" : "#c8e6c9",
-}));
+// アイコンはゲーム画面のネームプレートと同じもの。白抜きなので濃い背景に置く
+const Badge: FC<{kind: "runner" | "commentator"; index: number}> = ({
+	kind,
+	index,
+}) => (
+	<span
+		style={{
+			padding: "5px 10px",
+			borderRadius: "8px",
+			display: "inline-flex",
+			alignItems: "center",
+			gap: "8px",
+			color: "white",
+			background: kind === "runner" ? "#1565c0" : "#2e7d32",
+			fontWeight: "bold",
+		}}
+	>
+		<img
+			src={kind === "runner" ? iconRunner : iconCommentator}
+			alt={kind === "runner" ? "走者" : "解説"}
+			title={kind === "runner" ? "走者" : "解説"}
+			width={26}
+			height={26}
+		/>
+		{index + 1}
+	</span>
+);
 
 const Empty = () => <span style={{color: "#9e9e9e"}}>-</span>;
 
@@ -627,7 +648,7 @@ export const RunForm: FC<Props> = (props) => {
 							return (
 								<tr key={runner.pk}>
 									<td>
-										<Badge kind='runner'>{label}</Badge>
+										<Badge kind='runner' index={index} />
 									</td>
 									{cell("name", "名前")}
 									{cell("twitch", "Twitch")}
@@ -680,7 +701,7 @@ export const RunForm: FC<Props> = (props) => {
 							return (
 								<tr key={index}>
 									<td>
-										<Badge kind='commentator'>{label}</Badge>
+										<Badge kind='commentator' index={index} />
 									</td>
 									{cell("name", "名前")}
 									{cell("twitch", "Twitch")}
