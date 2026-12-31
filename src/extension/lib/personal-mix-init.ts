@@ -15,13 +15,20 @@ import {
 	seatsOfDeck,
 } from "./personal-mix";
 
-export type InitLevels = {selfDb: number; othersDb: number; gameDb: number};
+export type InitLevels = {
+	selfDb: number;
+	othersDb: number;
+	gameDb: number;
+	crowdDb: number;
+};
 
 export const DEFAULT_INIT_LEVELS: InitLevels = {
 	// 自分の声は少しだけ返す
 	selfDb: -20,
 	othersDb: 0,
 	gameDb: -10,
+	// 会話やゲーム音の邪魔にならないよう控えめにする
+	crowdDb: -20,
 };
 
 export const initLevelsOf = (
@@ -63,7 +70,7 @@ const isStrip = (strip: string | null | undefined): strip is string =>
  *   ほかの走者のゲーム音は、消音を解除すればすぐ聞けるよう、同じレベルにして OFF にする
  * - このゲームで使わない声・ゲーム音のチャンネルは OFF にする。前のゲームの設定が
  *   残っていると、席のタブレットに出ない音が聞こえてしまうため
- * - 会場の拍手には触らない
+ * - 会場の拍手: 全員に聞こえるようにする
  * - 名前から声・ゲーム音と分からないチャンネル (BGM やトークバックなど) には触らない
  * - 手持ちマイクの人は音を聞けないので、その人の分は設定しない
  */
@@ -105,11 +112,8 @@ export const planPersonalMixInit = ({
 	const games = run.runners.map((_, index) => slot?.games[index] ?? null);
 
 	const voiceStrips = people.map((p) => p.mic).filter(isStrip);
-	const used = new Set([
-		...voiceStrips,
-		...games.filter(isStrip),
-		...crowdStrips(config),
-	]);
+	const crowd = crowdStrips(config);
+	const used = new Set([...voiceStrips, ...games.filter(isStrip), ...crowd]);
 	const known = [
 		...DECKS.flatMap((d) => {
 			const preset = config?.decks?.[d];
@@ -165,6 +169,9 @@ export const planPersonalMixInit = ({
 		}
 		for (const strip of games.filter(isStrip)) {
 			add({bus, strip, on: strip === game, db: levels.gameDb});
+		}
+		for (const strip of crowd) {
+			add({bus, strip, on: true, db: levels.crowdDb});
 		}
 		for (const strip of unused) add({bus, strip, on: false});
 		plan.listeners.push({

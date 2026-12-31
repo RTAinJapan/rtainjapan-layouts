@@ -168,14 +168,16 @@ const mixInitRows: Array<{key: keyof InitLevels; label: string}> = [
 	{key: "selfDb", label: "自分の声 (dB)"},
 	{key: "othersDb", label: "ほかの人の声 (dB)"},
 	{key: "gameDb", label: "ゲーム音 (dB)"},
+	{key: "crowdDb", label: "会場の拍手 (dB)"},
 ];
 
 const mixInitToText = (config?: AudioConfig | null): MixInitText => {
-	const {selfDb, othersDb, gameDb} = initLevelsOf(config);
+	const {selfDb, othersDb, gameDb, crowdDb} = initLevelsOf(config);
 	return {
 		selfDb: String(selfDb),
 		othersDb: String(othersDb),
 		gameDb: String(gameDb),
+		crowdDb: String(crowdDb),
 	};
 };
 
@@ -196,6 +198,7 @@ const parseMixInit = (text: MixInitText) => {
 		selfDb: level("selfDb"),
 		othersDb: level("othersDb"),
 		gameDb: level("gameDb"),
+		crowdDb: level("crowdDb"),
 	};
 	return errors.length > 0 ? {value: null, errors} : {value, errors};
 };
@@ -643,7 +646,7 @@ const MixInitSettings = ({
 		<div
 			style={{
 				display: "grid",
-				gridTemplateColumns: "1fr 1fr 1fr",
+				gridTemplateColumns: "1fr 1fr",
 				gap: 8,
 				marginTop: 6,
 			}}

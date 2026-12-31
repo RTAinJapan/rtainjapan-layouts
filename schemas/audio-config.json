@@ -73,7 +73,8 @@
 			"properties": {
 				"selfDb": {"$ref": "#/definitions/sendLevel"},
 				"othersDb": {"$ref": "#/definitions/sendLevel"},
-				"gameDb": {"$ref": "#/definitions/sendLevel"}
+				"gameDb": {"$ref": "#/definitions/sendLevel"},
+				"crowdDb": {"$ref": "#/definitions/sendLevel"}
 			},
 			"required": ["selfDb", "othersDb", "gameDb"]
 		},
