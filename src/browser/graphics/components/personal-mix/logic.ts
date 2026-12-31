@@ -4,7 +4,6 @@ import {
 	runOfDeck,
 	type Deck,
 	type Seat,
-	type SeatKind,
 } from "../../../../extension/lib/personal-mix";
 import type {AudioAssignment} from "../../../../nodecg/generated/audio-assignment";
 import type {AudioConfig} from "../../../../nodecg/generated/audio-config";
@@ -81,20 +80,6 @@ export const personAtSeat = (
 
 export const seatLabel = ({kind, index}: Seat) =>
 	`${kind === "runner" ? "走者" : "解説"}${index + 1}`;
-
-/** 卓プリセットにある席。マイクとバスの多いほうに合わせる */
-export const seatsOfDeck = (deck: Deck, config: AudioConfig | null): Seat[] => {
-	const preset = config?.decks?.[deck];
-	const seats = (kind: SeatKind, ...lists: Array<unknown[] | undefined>) =>
-		Array.from(
-			{length: Math.max(...lists.map((list) => list?.length ?? 0))},
-			(_, index): Seat => ({deck, kind, index}),
-		);
-	return [
-		...seats("runner", preset?.runners, preset?.runnerBuses),
-		...seats("commentator", preset?.commentators, preset?.commentatorBuses),
-	];
-};
 
 const STORAGE_KEY = "rtainjapan-layouts:personal-mix-seat";
 

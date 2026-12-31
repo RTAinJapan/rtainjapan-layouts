@@ -60,6 +60,17 @@
 				"B": {"$ref": "#/definitions/deckTemplate"}
 			}
 		},
+		"personalMixInit": {
+			"type": "object",
+			"additionalProperties": false,
+			"description": "個別ミックスのフェーダーを初期化するときの、席のヘッドホンへの送りのレベル (dB)",
+			"properties": {
+				"selfDb": {"$ref": "#/definitions/sendLevel"},
+				"othersDb": {"$ref": "#/definitions/sendLevel"},
+				"gameDb": {"$ref": "#/definitions/sendLevel"}
+			},
+			"required": ["selfDb", "othersDb", "gameDb"]
+		},
 		"sceneFade": {
 			"type": "object",
 			"additionalProperties": false,
@@ -98,6 +109,7 @@
 		}
 	},
 	"definitions": {
+		"sendLevel": {"type": "number", "minimum": -144, "maximum": 10},
 		"fadeCurve": {
 			"type": "string",
 			"enum": ["linear", "easeIn", "easeOut", "easeInOut"],

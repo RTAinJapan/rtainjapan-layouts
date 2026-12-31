@@ -27,6 +27,23 @@ export const isSeat = (value: unknown): value is Seat => {
 	);
 };
 
+/** 卓プリセットにある席。マイクとバスの多いほうに合わせる */
+export const seatsOfDeck = (
+	deck: Deck,
+	config: AudioConfig | null | undefined,
+): Seat[] => {
+	const preset = config?.decks?.[deck];
+	const seats = (kind: SeatKind, ...lists: Array<unknown[] | undefined>) =>
+		Array.from(
+			{length: Math.max(...lists.map((list) => list?.length ?? 0))},
+			(_, index): Seat => ({deck, kind, index}),
+		);
+	return [
+		...seats("runner", preset?.runners, preset?.runnerBuses),
+		...seats("commentator", preset?.commentators, preset?.commentatorBuses),
+	];
+};
+
 /** 席のヘッドホンに送るバス。設定されていなければ null */
 export const busOfSeat = (
 	config: AudioConfig | null | undefined,

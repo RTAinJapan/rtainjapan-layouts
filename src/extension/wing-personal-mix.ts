@@ -11,6 +11,7 @@ import {
 	parseOsc,
 } from "./lib/osc";
 import {DECKS, busOfSeat, isSeat, stripsOfDeck} from "./lib/personal-mix";
+import {planPersonalMixInit} from "./lib/personal-mix-init";
 import {parseStrip, stripId} from "./lib/strip";
 
 /**
@@ -21,6 +22,7 @@ import {parseStrip, stripId} from "./lib/strip";
  * - 変えられるのは、その卓のゲームに割り当てられているストリップだけ
  * - 送りの現在値を約 1 秒ごとに読み、`personal-mix` replicant に入れる。配信卓側で
  *   動かした分もタブレットに反映される。OSC のイベント購読は使わない (wing.ts と同じ理由)
+ * - 配信担当ダッシュボードの「フェーダー初期化」で、送りを規定の状態に戻す
  */
 
 const POLL_INTERVAL_MS = 1000;
@@ -32,6 +34,11 @@ const POLL_CHUNK_INTERVAL_MS = 20;
 const IGNORE_REPLY_MS = 300;
 // 書き込みは UDP で応答がない。最後の値だけもう一度送り、取りこぼしに備える
 const RESEND_MS = 100;
+// 初期化は書き込んだあと読み返し、違っていたら書き直す
+const INIT_ATTEMPTS = 3;
+const INIT_REPLY_MS = 200;
+// 卓はレベルを 1024 段に丸めるので、その分のずれは同じとみなす
+const SAME_LEVEL_DB = 0.5;
 
 type Send = {db: number; on: boolean};
 
@@ -40,6 +47,9 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 	const configRep = nodecg.Replicant("audio-config");
 	const assignmentRep = nodecg.Replicant("audio-assignment");
 	const statusRep = nodecg.Replicant("audio-status");
+	const currentRunRep = nodecg.Replicant("current-run");
+	const nextRunRep = nodecg.Replicant("next-run");
+	const namesRep = nodecg.Replicant("audio-channel-names");
 	const mixRep = nodecg.Replicant("personal-mix", {
 		persistent: false,
 		defaultValue: {},
@@ -77,6 +87,12 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 	// lvl と on は別々に届くので、両方そろうまでここに持つ
 	const known = new Map<string, Partial<Send>>();
 	const lastWriteAt = new Map<string, number>();
+
+	// 初期化で書き込み、まだ読み返しで確かめられていない送り。OSC アドレス → 目標
+	const unconfirmed = new Map<
+		string,
+		{packet: Buffer; matches: (value: number) => boolean}
+	>();
 
 	const update = (bus: number, strip: string, patch: Partial<Send>) => {
 		const key = `${bus}|${strip}`;
@@ -128,6 +144,7 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 		if (!ref || value === undefined) return;
 		const strip = stripId(ref);
 		const bus = Number(match[2]);
+		if (unconfirmed.get(m.addr)?.matches(value)) unconfirmed.delete(m.addr);
 		if (!targets().get(bus)?.has(strip)) return;
 		if (Date.now() - (lastWriteAt.get(m.addr) ?? 0) < IGNORE_REPLY_MS) return;
 		update(bus, strip, match[3] === "lvl" ? {db: value} : {on: value >= 0.5});
@@ -145,6 +162,8 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 	const resendTimers = new Map<string, NodeJS.Timeout>();
 	const write = (addr: string, packet: Buffer) => {
 		lastWriteAt.set(addr, Date.now());
+		// 初期化の途中で席の人が動かしたら、その値を優先する
+		unconfirmed.delete(addr);
 		transmit(packet);
 		clearTimeout(resendTimers.get(addr));
 		resendTimers.set(
@@ -156,6 +175,20 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 		);
 	};
 
+	// 1 件ずつ、送る直前に中身を決める。なければ送らない
+	const transmitPaced = async (
+		addresses: string[],
+		packetOf: (addr: string) => Buffer | undefined,
+	) => {
+		for (let i = 0; i < addresses.length; i += POLL_CHUNK) {
+			for (const addr of addresses.slice(i, i + POLL_CHUNK)) {
+				const packet = packetOf(addr);
+				if (packet) transmit(packet);
+			}
+			await sleep(POLL_CHUNK_INTERVAL_MS);
+		}
+	};
+
 	const poll = async () => {
 		for (;;) {
 			const startedAt = Date.now();
@@ -165,16 +198,98 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 					sendAddress(bus, strip, "on"),
 				]),
 			);
-			for (let i = 0; i < addresses.length; i += POLL_CHUNK) {
-				for (const addr of addresses.slice(i, i + POLL_CHUNK)) {
-					transmit(oscRead(addr));
-				}
-				await sleep(POLL_CHUNK_INTERVAL_MS);
-			}
+			await transmitPaced(addresses, oscRead);
 			await sleep(Math.max(0, startedAt + POLL_INTERVAL_MS - Date.now()));
 		}
 	};
 	void poll();
+
+	let initializing = false;
+
+	// 送りを規定の状態に戻す。うまくいかなければ理由を返す
+	const initialize = async (
+		which: "current" | "next",
+		runPk: number,
+		deck: string,
+	): Promise<string | null> => {
+		if (initializing) return "ほかの初期化を実行しています";
+		const slot = assignmentRep.value?.[which];
+		const run = which === "current" ? currentRunRep.value : nextRunRep.value;
+		if (run?.pk !== runPk || slot?.deck !== deck) {
+			return "確認している間にゲームか卓が変わったため、初期化していません";
+		}
+		if (!statusRep.value?.connected) {
+			return "WINGとつながっていないため、初期化していません";
+		}
+		const plan = planPersonalMixInit({
+			config: configRep.value,
+			slot,
+			run,
+			names: namesRep.value ?? {},
+		});
+		if (plan.sends.length === 0) return "初期化する席がありません";
+
+		initializing = true;
+		try {
+			unconfirmed.clear();
+			const wanted = targets();
+			for (const {bus, strip, on, db} of plan.sends) {
+				// 前のレベルのまま音が出ないよう、レベルを先に変える
+				if (db !== undefined) {
+					const addr = sendAddress(bus, strip, "lvl");
+					unconfirmed.set(addr, {
+						packet: oscWriteFloat(addr, db),
+						matches: (value) =>
+							Math.abs(value - db) <= SAME_LEVEL_DB ||
+							(value <= -90 && db <= -90),
+					});
+				}
+				const addr = sendAddress(bus, strip, "on");
+				unconfirmed.set(addr, {
+					packet: oscWriteInt(addr, on ? 1 : 0),
+					matches: (value) => value >= 0.5 === on,
+				});
+			}
+			// 直前の操作の送り直しで、初期化した値が戻らないようにする
+			for (const addr of unconfirmed.keys()) {
+				clearTimeout(resendTimers.get(addr));
+				resendTimers.delete(addr);
+				lastWriteAt.set(addr, Date.now());
+			}
+			for (const {bus, strip, on, db} of plan.sends) {
+				if (!wanted.get(bus)?.has(strip)) continue;
+				update(bus, strip, db === undefined ? {on} : {on, db});
+			}
+			for (let i = 0; i < INIT_ATTEMPTS && unconfirmed.size > 0; i++) {
+				await transmitPaced(
+					[...unconfirmed.keys()],
+					(addr) => unconfirmed.get(addr)?.packet,
+				);
+				await transmitPaced([...unconfirmed.keys()], oscRead);
+				await sleep(INIT_REPLY_MS);
+			}
+			if (unconfirmed.size > 0) {
+				log.warn(`not confirmed: ${[...unconfirmed.keys()].join(", ")}`);
+				return `${unconfirmed.size} 件の設定をWINGで確認できませんでした。もう一度実行してください`;
+			}
+			log.info(
+				`initialized: ${plan.listeners.map((l) => `${l.label} (bus ${l.bus})`).join(", ")}`,
+			);
+			return null;
+		} finally {
+			unconfirmed.clear();
+			initializing = false;
+		}
+	};
+	nodecg.listenFor("personalMix:init", ({which, runPk, deck}, cb) => {
+		const reply = (message: string | null) => {
+			if (cb && !cb.handled) cb(null, message);
+		};
+		initialize(which, runPk, deck).then(reply, (err: unknown) => {
+			log.error("initialize failed:", err);
+			reply("初期化中にエラーが起きました");
+		});
+	});
 
 	nodecg.listenFor("personalMix:set", ({seat, strip, db, on}) => {
 		if (!isSeat(seat)) return;
@@ -210,6 +325,7 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 			lastDestination = key;
 			// 別の卓の値を引き継がない
 			known.clear();
+			unconfirmed.clear();
 			for (const timer of resendTimers.values()) clearTimeout(timer);
 			resendTimers.clear();
 			mixRep.value = {};

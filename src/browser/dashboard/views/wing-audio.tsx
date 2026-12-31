@@ -9,11 +9,16 @@ import UndoIcon from "@mui/icons-material/Undo";
 import {useReplicant} from "../../use-replicant";
 import {render} from "../../render";
 import type {AudioConfig} from "../../../nodecg/generated/audio-config";
+import {
+	initLevelsOf,
+	type InitLevels,
+} from "../../../extension/lib/personal-mix-init";
 import {parseStrip, stripId} from "../../../extension/lib/strip";
 
 // このパネルは「イベント開始前に1回だけ設定して放置」する内容に限定する。
 //   - WING 接続情報 (IP / ポート / 閾値 / 配信 Main bus)
 //   - 卓 (A/B) プリセットのデフォルト ch と、各席のヘッドホンに送るバス
+//   - 個別ミックスのフェーダーを初期化するときの音量
 //   - シーン切替に連動して動かすフェーダー (配信担当ダッシュボードのシーン切替から使う)
 // 各 run の卓選択・走者/解説 ch 入力は配信担当ダッシュボード (tech) の
 // 「編集：現在/次のゲーム」モーダル側で行う (schedule/edit.tsx)。
@@ -137,6 +142,45 @@ const decksToText = (decks?: AudioConfig["decks"]): DecksText => ({
 	A: deckToText(decks?.A),
 	B: deckToText(decks?.B),
 });
+
+// 個別ミックスを初期化するときの音量の入力
+type MixInitText = Record<keyof InitLevels, string>;
+
+const mixInitRows: Array<{key: keyof InitLevels; label: string}> = [
+	{key: "selfDb", label: "自分の声 (dB)"},
+	{key: "othersDb", label: "ほかの人の声 (dB)"},
+	{key: "gameDb", label: "ゲーム音 (dB)"},
+];
+
+const mixInitToText = (config?: AudioConfig | null): MixInitText => {
+	const {selfDb, othersDb, gameDb} = initLevelsOf(config);
+	return {
+		selfDb: String(selfDb),
+		othersDb: String(othersDb),
+		gameDb: String(gameDb),
+	};
+};
+
+const parseMixInit = (text: MixInitText) => {
+	const errors: Array<{field: string; message: string}> = [];
+	const level = (key: keyof InitLevels) => {
+		const db = Number(text[key]);
+		if (text[key].trim() === "" || !(db >= -144 && db <= 10)) {
+			const label = mixInitRows.find((r) => r.key === key)?.label ?? key;
+			errors.push({
+				field: `mixInit.${key}`,
+				message: `フェーダー初期化の${label}: -144 〜 10 で入力してください`,
+			});
+		}
+		return db;
+	};
+	const value: InitLevels = {
+		selfDb: level("selfDb"),
+		othersDb: level("othersDb"),
+		gameDb: level("gameDb"),
+	};
+	return errors.length > 0 ? {value: null, errors} : {value, errors};
+};
 
 // シーン連動フェーダーの入力。数値も文字列のまま持ち、確定時に解釈する
 // (数値のまま持つと "-" を打った時点で 0 に戻ってしまい、負の値を打てない)。
@@ -559,6 +603,53 @@ const DeckTemplates = ({
 	);
 };
 
+// 個別ミックスのフェーダーを初期化するときの音量の設定。
+const MixInitSettings = ({
+	text,
+	edit,
+	invalid,
+	onChange,
+}: {
+	text: MixInitText;
+	edit: boolean;
+	// エラーのある入力欄
+	invalid: ReadonlySet<string>;
+	onChange: (text: MixInitText) => void;
+}) => (
+	<details style={{marginTop: 12}} open>
+		<summary style={{cursor: "pointer", fontSize: 13, opacity: 0.7}}>
+			フェーダー初期化の音量
+		</summary>
+		<div style={{marginTop: 8, fontSize: 12, opacity: 0.7}}>
+			「編集：現在/次のゲーム」の「フェーダー初期化」で、席のヘッドホンに送る音量
+		</div>
+		<div
+			style={{
+				display: "grid",
+				gridTemplateColumns: "1fr 1fr 1fr",
+				gap: 8,
+				marginTop: 6,
+			}}
+		>
+			{mixInitRows.map(({key, label}) => (
+				<div key={key}>
+					<label style={labelStyle}>{label}</label>
+					<input
+						type='text'
+						inputMode='decimal'
+						aria-label={label}
+						value={text[key]}
+						disabled={!edit}
+						aria-invalid={invalid.has(`mixInit.${key}`)}
+						style={inputStyle(invalid.has(`mixInit.${key}`))}
+						onChange={(e) => onChange({...text, [key]: e.currentTarget.value})}
+					/>
+				</div>
+			))}
+		</div>
+	</details>
+);
+
 // シーン切替に連動して動かすフェーダーの設定。
 const SceneFadeSettings = ({
 	text,
@@ -717,13 +808,17 @@ const App = () => {
 	const [draft, setDraft] = useState<AudioConfig>({});
 	const [decksText, setDecksText] = useState<DecksText>(decksToText());
 	const [fadeText, setFadeText] = useState<FadeText>(fadeToText());
+	const [mixInitText, setMixInitText] = useState<MixInitText>(mixInitToText());
 	// 確定に失敗したら、直るまで入力のエラーを出し続ける
 	const [showErrors, setShowErrors] = useState(false);
 	const fadeErrors = edit && showErrors ? parseFade(fadeText).errors : [];
 	const deckErrors = edit && showErrors ? parseDecks(decksText).errors : [];
+	const mixInitErrors =
+		edit && showErrors ? parseMixInit(mixInitText).errors : [];
 	const inputErrors: Array<{field: string; message: string}> = [
 		...fadeErrors,
 		...deckErrors,
+		...mixInitErrors,
 	];
 
 	// 非編集中は replicant の最新値をドラフトに同期する。
@@ -733,6 +828,7 @@ const App = () => {
 			setDraft(config ?? {});
 			setDecksText(decksToText(config?.decks));
 			setFadeText(fadeToText(config?.sceneFade));
+			setMixInitText(mixInitToText(config));
 		}
 	}, [config, edit]);
 
@@ -743,7 +839,8 @@ const App = () => {
 	const confirm = () => {
 		const {value: sceneFade} = parseFade(fadeText);
 		const {value: decks} = parseDecks(decksText);
-		if (!sceneFade || !decks) {
+		const {value: personalMixInit} = parseMixInit(mixInitText);
+		if (!sceneFade || !decks || !personalMixInit) {
 			setShowErrors(true);
 			return;
 		}
@@ -761,6 +858,7 @@ const App = () => {
 			holdMs: draft.holdMs ?? 300,
 			mainSendThresholdDb: draft.mainSendThresholdDb ?? -60,
 			decks,
+			personalMixInit,
 			sceneFade,
 		};
 		configRep.value = cleaned;
@@ -772,6 +870,7 @@ const App = () => {
 		setDraft(config ?? {});
 		setDecksText(decksToText(config?.decks));
 		setFadeText(fadeToText(config?.sceneFade));
+		setMixInitText(mixInitToText(config));
 		setShowErrors(false);
 		setEdit(false);
 	};
@@ -829,6 +928,12 @@ const App = () => {
 				edit={edit}
 				invalid={new Set(deckErrors.map((e) => e.field))}
 				onText={setText}
+			/>
+			<MixInitSettings
+				text={edit ? mixInitText : mixInitToText(config)}
+				edit={edit}
+				invalid={new Set(mixInitErrors.map((e) => e.field))}
+				onChange={setMixInitText}
 			/>
 		</div>
 	);

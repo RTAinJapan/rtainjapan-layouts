@@ -15,12 +15,18 @@ import VideocamIcon from "@mui/icons-material/Videocam";
 import VideocamOffIcon from "@mui/icons-material/VideocamOff";
 import IconUp from "@mui/icons-material/KeyboardArrowUp";
 import IconDown from "@mui/icons-material/KeyboardArrowDown";
-import {cloneDeep} from "lodash";
+import {cloneDeep, isEqual} from "lodash";
 import {
 	STRIP_COUNTS,
 	STRIP_TYPES,
 	parseStrip,
 } from "../../../../extension/lib/strip";
+
+import {
+	groupOfChannel,
+	type ChannelKind,
+} from "../../../../extension/lib/channel-group";
+import {PersonalMixInitButton} from "./personal-mix-init";
 
 const Container = styled("div")({
 	position: "absolute",
@@ -135,8 +141,7 @@ const emptySlot = (): AudioSlot => ({
 // 卓に表示されている名前 (audio-channel-names。extension が WING から読み取る) を使い、
 // 種類ごとにまとめた一覧から選べるようにする。
 //
-// 種類は名前の先頭で見分ける (HS A1 / MIC A5 / REMOTE MIC A1 / GAME A1 / REMOTE A1 の
-// ような名前を想定)。見分けられない名前や、名前のないストリップは「その他」に入り、
+// 種類は名前の先頭で見分ける (extension/lib/channel-group.ts)。見分けられない名前や、名前のないストリップは「その他」に入り、
 // マイクとゲーム音のどちらの一覧からも選べる。
 
 // 一覧に出すストリップ。ch 1..40、aux 1..8 の順
@@ -144,29 +149,12 @@ const ASSIGNABLE_STRIPS = STRIP_TYPES.flatMap((type) =>
 	Array.from({length: STRIP_COUNTS[type]}, (_, i) => `${type}/${i + 1}`),
 );
 
-type ChannelKind = "mic" | "game";
-const CHANNEL_GROUPS: Array<{kind: ChannelKind; label: string; test: RegExp}> =
-	[
-		{
-			kind: "mic",
-			label: "リモートのマイク",
-			test: /^REMOTE[\s_-]*MIC(?![a-z])/i,
-		},
-		{kind: "mic", label: "ヘッドセット", test: /^HS(?![a-z])/i},
-		{kind: "mic", label: "手持ちマイク", test: /^MIC(?![a-z])/i},
-		{kind: "game", label: "ゲーム音", test: /^GAME(?![a-z])/i},
-		{kind: "game", label: "リモートのゲーム音", test: /^REMOTE(?![a-z])/i},
-	];
 // 一覧に出す順番
 const GROUP_ORDER: Record<ChannelKind, string[]> = {
 	mic: ["ヘッドセット", "手持ちマイク", "リモートのマイク"],
 	game: ["ゲーム音", "リモートのゲーム音"],
 };
 const OTHER_GROUP = "その他";
-
-// 名前から、そのチャンネルの種類 (一覧のどのまとまりに入れるか) を決める
-const groupOfChannel = (name: string) =>
-	CHANNEL_GROUPS.find((g) => g.test.test(name)) ?? null;
 
 // `HS A3 (ch 3)` のような表示。名前がなければ `ch 37`
 const stripLabel = (strip: string, name: string | undefined) => {
@@ -244,6 +232,12 @@ const useAudioSlot = (edit: "current" | "next" | undefined) => {
 	};
 	return {decks, slot, writeSlot};
 };
+
+// 個別ミックスの初期化に関わる、走者・解説の名前と並び
+const peopleOf = (run: Run) => [
+	run.runners.map((r) => r.name),
+	run.commentators.map((c) => c?.name || null),
+];
 
 export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 	const [run, setRun] = useState(() => cloneDeep(defaultValue));
@@ -511,6 +505,11 @@ export const EditRun: FC<Props> = ({edit, defaultValue, onFinish}) => {
 								<option value='A'>A卓</option>
 								<option value='B'>B卓</option>
 							</select>
+							<PersonalMixInitButton
+								which={edit}
+								run={defaultValue}
+								unsaved={!isEqual(peopleOf(run), peopleOf(defaultValue))}
+							/>
 						</div>
 					)}
 					{run.runners.map((runner, index) => {

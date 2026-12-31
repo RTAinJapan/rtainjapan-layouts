@@ -10,6 +10,7 @@ import {type ReactNode, useEffect, useState} from "react";
 import {
 	DECKS,
 	busOfSeat,
+	seatsOfDeck,
 	type Deck,
 	type Seat,
 } from "../../../extension/lib/personal-mix";
@@ -23,7 +24,6 @@ import {
 	personAtSeat,
 	saveSeat,
 	seatLabel,
-	seatsOfDeck,
 	type DeckState,
 	type Source,
 	type SourceKind,

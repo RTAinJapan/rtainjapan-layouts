@@ -1,5 +1,5 @@
 import {Tweets, Run, TweetsTemp} from "./replicants";
-import type {Seat} from "../extension/lib/personal-mix";
+import type {Deck, Seat} from "../extension/lib/personal-mix";
 
 export type MessageMap = {
 	showTweet: {
@@ -65,6 +65,12 @@ export type MessageMap = {
 	// 席のヘッドホンに送る音を変える。db と on は変えるものだけを付ける
 	"personalMix:set": {
 		data: {seat: Seat; strip: string; db?: number; on?: boolean};
+	};
+	// 席のヘッドホンに送る音を規定の状態に戻す。確認画面を出してから実行するまでに
+	// ゲームや卓が変わっていたら実行しない。result は失敗したときのメッセージ
+	"personalMix:init": {
+		data: {which: "current" | "next"; runPk: number; deck: Deck};
+		result: string | null;
 	};
 	"donation:push": {
 		data: {
