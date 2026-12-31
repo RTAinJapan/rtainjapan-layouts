@@ -101,7 +101,6 @@ const Slot = styled.div({
 	marginLeft: -3,
 	borderRadius: 3,
 	background: palette.slot,
-	boxShadow: "0 0 0 1px rgba(255, 255, 255, 0.14)",
 });
 
 const Tick = styled.div({

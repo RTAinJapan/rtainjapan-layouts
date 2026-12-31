@@ -92,7 +92,7 @@ WING との接続や卓プリセット・割り当てについては [wing.md](.
 - 送りの現在値は約 1 秒ごとに読み、replicant `personal-mix` (バス → ストリップ → `{db, on}`、永続化しない) に入れる。WING 側で動かした分もタブレットに出る。OSC の購読を使わない理由は [wing.md](./wing.md) の「他のツールとの共存」を参照
 - 会場の拍手は L と R の送りを 1 本のフェーダーでまとめて動かし、両方を同じレベルにする。WING 側で L と R に差があるときは、大きいほうを表示する。左右の振り分け (パン) は WING で設定したまま変えない
 - フェーダーの目盛りの間隔は WING のフェーダーと同じで、0 dB の近くほど広い (`src/extension/lib/fader.ts`)
-- 色と書体は RTA in Japan Summer の配信レイアウトに合わせている (`src/browser/graphics/components/personal-mix/palette.ts`)。色は「自分」「操作中」「ミュート中」を示すのに使い、音の種類は分けない
+- 色と書体は RTA in Japan Summer に合わせた単色で、陰影はフェーダーのつまみだけに付ける (`src/browser/graphics/components/personal-mix/palette.ts`)。色は「自分」「操作中」「ミュート中」を示すのに使い、音の種類は分けない
 - フェーダーは、触れた場所へは飛ばず、触れたところから動かした分だけ動く
 - nodecg か WING との接続が切れている間は操作できず、画面の上に理由が出る
 

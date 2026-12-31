@@ -31,11 +31,7 @@ import {
 	type Source,
 	type SourceKind,
 } from "../components/personal-mix/logic";
-import {
-	pageBackground,
-	palette,
-	panelBackground,
-} from "../components/personal-mix/palette";
+import {palette} from "../components/personal-mix/palette";
 
 // 配信用の画面と違い、タブレットの幅に合わせて並べる
 const viewport = document.createElement("meta");
@@ -58,7 +54,7 @@ const Page = styled.div({
 	inset: 0,
 	display: "flex",
 	flexDirection: "column",
-	background: pageBackground,
+	background: palette.blue,
 	color: palette.text,
 	fontWeight: 500,
 	fontFamily:
@@ -79,7 +75,7 @@ const Header = styled.header({
 const Button = styled.button({
 	font: "inherit",
 	color: "inherit",
-	background: palette.panelTop,
+	background: palette.navy,
 	border: `2px solid ${palette.frame}`,
 	borderRadius: 6,
 	minHeight: 48,
@@ -441,7 +437,7 @@ const Mixer = ({
 						padding: "14px 0",
 						border: `2px solid ${palette.frame}`,
 						borderRadius: 6,
-						background: panelBackground,
+						background: palette.navy,
 					}}
 				>
 					{groups.map(({kind, label, sources}, i) => (
