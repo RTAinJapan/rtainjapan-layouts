@@ -7,14 +7,17 @@ import {FC, useState} from "react";
 import {Run} from "../../../../nodecg/replicants";
 
 const TypeaheadContainer = styled("div")({
-	display: "flex",
-	flexFlow: "column nowrap",
-	justifyContent: "center",
+	display: "grid",
+	gridTemplateColumns: "minmax(0, 1fr) auto",
+	gridGap: "8px",
+	alignItems: "center",
 });
 
 interface Props {
 	runs: Run[];
-	disabled: boolean;
+	disabled?: boolean;
+	buttonLabel: string;
+	onSelect(run: Run): void;
 }
 
 export const Typeahead: FC<Props> = (props: Props) => {
@@ -23,6 +26,7 @@ export const Typeahead: FC<Props> = (props: Props) => {
 	return (
 		<TypeaheadContainer>
 			<Autocomplete
+				size='small'
 				options={props.runs.map((run) => ({
 					pk: run.pk,
 					label: run.title,
@@ -32,23 +36,20 @@ export const Typeahead: FC<Props> = (props: Props) => {
 				}}
 				renderInput={(params) => <TextField {...params} label='ゲーム名' />}
 				onChange={(_, value) => {
-					if (value) {
-						setSelectedRun(value);
-					}
+					setSelectedRun(value ?? undefined);
 				}}
 			/>
 			<Button
-				style={{whiteSpace: "nowrap", alignSelf: "flex-end"}}
-				size='small'
-				onClick={async () => {
-					const index = props.runs.findIndex(
-						(run) => run.pk === selectedRun?.pk,
-					);
-					await nodecg.sendMessage("setCurrentRunByIndex", index);
+				style={{whiteSpace: "nowrap"}}
+				onClick={() => {
+					const run = props.runs.find((run) => run.pk === selectedRun?.pk);
+					if (run) {
+						props.onSelect(run);
+					}
 				}}
-				disabled={props.disabled}
+				disabled={props.disabled || !selectedRun}
 			>
-				スキップ
+				{props.buttonLabel}
 				<ChevronRight />
 			</Button>
 		</TypeaheadContainer>

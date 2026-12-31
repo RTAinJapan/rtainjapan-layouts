@@ -1,6 +1,8 @@
 import net from "net";
 import dgram from "dgram";
 import {NodeCG} from "./nodecg";
+import type {Studios} from "./studio";
+import type {Studio} from "../nodecg/replicants";
 import {oscActual, oscRead, parseOsc, type OscMessage} from "./lib/osc";
 import {
 	METER_TYPE,
@@ -33,15 +35,15 @@ import {
  *
  * 設定はすべて replicant で持つ (bundleConfig には依存しない):
  *   - audio-config     : 接続先 / ポート / 閾値 / 配信 Main bus
- *   - audio-assignment : current/next run のストリップ割り当て (判定は current のみ)
+ *   - studio:<id>      : audio にスタジオごとのストリップ割り当て (全スタジオを同時に判定する)
  *
  * 割り当てるストリップは `ch/25` (チャンネル) か `aux/1` (リモートのゲーム音などを
  * まとめた aux)。どちらもメーターと `$mute` / `$fdr` を同じ形で読める (実機で確認)。
- *   - audio-active     : runners/commentators/games の ON/OFF (nameplate が購読)
+ *   - audio-active     : スタジオごとの runners/commentators/games の ON/OFF (nameplate が購読)
  *   - audio-status     : 接続状態と、マイクのメーターの受信状態 (updateStatus 参照)
  *
- * audio-assignment の「次へ」繰り上げは schedule.ts の seekToNextRun() が行う。
- * wing.ts は audio-assignment.current を真として subscribe を張り替えるだけ。
+ * 割り当ての書き込みは studio.ts が行う。
+ * wing.ts は各スタジオの audio を真として subscribe を張り替えるだけ。
  */
 
 /*
@@ -159,20 +161,19 @@ const RECEIVE_TIMEOUT_MS = 5000;
 // 割り当てを変えた直後に届く、変更前の要求のメーターを受信状態に数えない時間
 const STALE_METER_MS = 100;
 
-export const wing = (nodecg: NodeCG) => {
+export const wing = (nodecg: NodeCG, studios: Studios) => {
 	const log = new nodecg.Logger("wing");
 
 	const configRep = nodecg.Replicant("audio-config");
-	const assignmentRep = nodecg.Replicant("audio-assignment");
 	const audioActiveRep = nodecg.Replicant("audio-active", {
-		defaultValue: {runners: [], commentators: [], games: []},
+		defaultValue: {},
 	});
 	const statusRep = nodecg.Replicant("audio-status");
 
 	// --- 起動時リセット ---
 	// 実行時状態 (active/status) は前回値が残ると誤表示の元なのでクリア。
-	// 設定 (config/assignment) は永続値を維持する。
-	audioActiveRep.value = {runners: [], commentators: [], games: []};
+	// 設定 (config / スタジオの割り当て) は永続値を維持する。
+	audioActiveRep.value = {};
 	statusRep.value = {
 		state: "unconfigured",
 		address: "",
@@ -198,17 +199,25 @@ export const wing = (nodecg: NodeCG) => {
 	};
 	const oscState: Record<string, Partial<GameState>> = {};
 
-	// mic ヒステリシス / hold (kind ごとに runner/commentator index で保持)
-	const lastOver: Record<MicKind, number[]> = {runners: [], commentators: []};
-	const micOn: Record<MicKind, boolean[]> = {runners: [], commentators: []};
+	type Assignment = Studio["audio"];
 
-	const currentAssignment = () =>
-		assignmentRep.value?.current ?? {
-			deck: null,
-			runners: [] as Array<string | null>,
-			commentators: [] as Array<string | null>,
-			games: [] as Array<string | null>,
-		};
+	// スタジオごとの判定。mic のヒステリシス / hold は kind ごとに
+	// runner/commentator index で保持する
+	const states = studios.map(({id, rep}) => ({
+		id,
+		assignment: (): Assignment =>
+			rep.value?.audio ?? {runners: [], commentators: [], games: []},
+		lastOver: {runners: [], commentators: []} as Record<MicKind, number[]>,
+		micOn: {runners: [], commentators: []} as Record<MicKind, boolean[]>,
+	}));
+
+	const resetMics = (state: (typeof states)[number]) => {
+		for (const kind of micKinds) {
+			const {length} = state.assignment()[kind];
+			state.micOn[kind] = Array(length).fill(false);
+			state.lastOver[kind] = Array(length).fill(0);
+		}
+	};
 
 	// 割り当てのうち、解釈できるストリップだけを重複なしで、種類・番号の順に返す
 	const uniqueStrips = (ids: Array<string | null>): StripRef[] => {
@@ -220,26 +229,35 @@ export const wing = (nodecg: NodeCG) => {
 		return [...map.values()].sort(compareStrips);
 	};
 
-	// 監視対象のマイク (runners ∪ commentators)。
+	// 監視対象のマイク (全スタジオの runners ∪ commentators)。
 	// これが meter collection の subscribe 対象 & パース順になる。
 	const micStrips = (): StripRef[] => {
-		const a = currentAssignment();
-		return uniqueStrips([...a.runners, ...a.commentators]);
+		return uniqueStrips(
+			states.flatMap((state) => {
+				const a = state.assignment();
+				return [...a.runners, ...a.commentators];
+			}),
+		);
 	};
 
-	const gameStrips = (): StripRef[] => uniqueStrips(currentAssignment().games);
+	const gameStrips = (): StripRef[] =>
+		uniqueStrips(states.flatMap((state) => state.assignment().games));
 
 	let subscribedStrips: StripRef[] = [];
 
 	// ---- active 再計算 ----
-	const recomputeActive = () => {
+	const computeActive = ({
+		assignment,
+		micOn,
+		lastOver,
+	}: (typeof states)[number]) => {
 		const cfg = configRep.value;
 		const thresholdDb = cfg?.thresholdDb ?? -40;
 		const hysteresisDb = cfg?.hysteresisDb ?? 3;
 		const holdMs = cfg?.holdMs ?? 300;
 		const mainSendThresholdDb = cfg?.mainSendThresholdDb ?? -60;
 		const now = Date.now();
-		const a = currentAssignment();
+		const a = assignment();
 
 		// mic (runners / commentators): メーター + ヒステリシス + hold
 		for (const kind of micKinds) {
@@ -276,11 +294,17 @@ export const wing = (nodecg: NodeCG) => {
 			return s.effMute === 0 && (s.effFdr ?? -Infinity) > mainSendThresholdDb;
 		});
 
-		audioActiveRep.value = {
+		return {
 			runners: [...micOn.runners],
 			commentators: [...micOn.commentators],
 			games,
 		};
+	};
+
+	const recomputeActive = () => {
+		audioActiveRep.value = Object.fromEntries(
+			states.map((state) => [state.id, computeActive(state)]),
+		);
 	};
 
 	// ============ 接続マネージャ ============
@@ -596,9 +620,7 @@ export const wing = (nodecg: NodeCG) => {
 		watchdog = setInterval(() => {
 			if (!alive()) return;
 			if (lastMeterRecv > 0 && Date.now() - lastMeterRecv > 5000) {
-				for (const k of micKinds) {
-					micOn[k] = Array(currentAssignment()[k].length).fill(false);
-				}
+				states.forEach(resetMics);
 				recomputeActive();
 			}
 		}, 2000);
@@ -624,25 +646,32 @@ export const wing = (nodecg: NodeCG) => {
 	// ---- assignment 変更で subscribe を張り替え ----
 	const micKey = () => micStrips().map(stripId).join(",");
 	let currentMicKey = micKey();
-	assignmentRep.on("change", () => {
-		// 監視するマイクが変わったら、以前の割り当ての受信時刻を引き継がない。
-		// next やゲーム音だけの変更では、受信中の表示を途切れさせない
-		const key = micKey();
-		if (key !== currentMicKey) {
-			currentMicKey = key;
-			micMeterAt = 0;
-			ignoreMetersUntil = Date.now() + STALE_METER_MS;
-		}
-		// 監視するストリップが変わったら meter subscribe と OSC read を更新
-		for (const k of micKinds) {
-			micOn[k] = Array(currentAssignment()[k].length).fill(false);
-			lastOver[k] = Array(currentAssignment()[k].length).fill(0);
-		}
-		sendMeterSubscribe();
-		updateStatus();
-		oscReadGameState();
-		recomputeActive();
-	});
+	for (const [index, {rep}] of studios.entries()) {
+		const audioKey = () => JSON.stringify(rep.value?.audio);
+		let currentAudioKey = audioKey();
+		rep.on("change", () => {
+			// タイマーが動いている間は毎秒呼ばれるので、割り当てが変わったときだけ進む
+			const newAudioKey = audioKey();
+			if (newAudioKey === currentAudioKey) return;
+			currentAudioKey = newAudioKey;
+
+			// 監視するマイクが変わったら、以前の割り当ての受信時刻を引き継がない。
+			// ゲーム音だけの変更では、受信中の表示を途切れさせない
+			const key = micKey();
+			if (key !== currentMicKey) {
+				currentMicKey = key;
+				micMeterAt = 0;
+				ignoreMetersUntil = Date.now() + STALE_METER_MS;
+			}
+			// 監視するストリップが変わったら meter subscribe と OSC read を更新
+			const state = states[index];
+			if (state) resetMics(state);
+			sendMeterSubscribe();
+			updateStatus();
+			oscReadGameState();
+			recomputeActive();
+		});
+	}
 
 	// ---- config 変更で接続情報が変わったら張り直す ----
 	const keyOf = () => {

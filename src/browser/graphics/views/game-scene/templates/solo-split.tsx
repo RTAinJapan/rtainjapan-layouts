@@ -9,7 +9,7 @@ import {text} from "../../../styles/colors";
 import background from "../../../images/background.png";
 import {useFitViewport} from "../../../components/lib/use-fit-viewport";
 import {NameplateContainer} from "../../../components/nameplate/container";
-import {useCommentators} from "../../../components/lib/hooks";
+import {useCommentators} from "../../../../studio";
 import {NamePlate} from "../../../components/nameplate";
 import {VerticalGameInfo} from "../../../components/game-info/vertical";
 import {InGameDonationPopup} from "../../../components/donation-message/in-game-popup";

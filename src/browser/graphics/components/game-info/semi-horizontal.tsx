@@ -1,5 +1,5 @@
 import {ThinText} from "../lib/text";
-import {useCurrentRun} from "../lib/hooks";
+import {useStudioRun} from "../../../studio";
 import {Divider} from "../lib/divider";
 import {FitText} from "../lib/fit-text";
 import {CSSProperties} from "react";
@@ -12,7 +12,7 @@ export const SemiHorizontalGameInfo = ({
 	height?: 130 | 150;
 	style?: CSSProperties;
 }) => {
-	const currentRun = useCurrentRun();
+	const currentRun = useStudioRun();
 	const verticalTemplate = height === 150 ? "90px 4px 56px" : "85px 4px 41px";
 	return (
 		<div

@@ -2,7 +2,7 @@
 //
 // Assumes NodeCG is already running at BASE_URL with this bundle installed.
 //   1. Seed replicants via a graphics URL (graphics pages embed the full NodeCG client).
-//   2. Screenshot every graphics URL. game.html is shot once per layout in
+//   2. Screenshot every graphics URL. game.html (studio A) is shot once per layout in
 //      both "start" (timer Running) and "finished" (timer Finished + results
 //      populated) states so the regression covers the pre-run and post-run
 //      display for every game-scene layout.
@@ -26,6 +26,7 @@ import {
 	startTimer,
 	audioGlowState,
 	audioGlowLayouts,
+	sampleRun,
 } from "./fixtures/sample-data";
 
 const BASE_URL = process.env["BASE_URL"] || "http://127.0.0.1:9090";
@@ -36,17 +37,10 @@ const GAME_SCENE_DIR = path.join(
 	"..",
 	"src/browser/graphics/views/game-scene",
 );
-
-const gameSceneVariations = fs
+const LAYOUTS = fs
 	.readdirSync(GAME_SCENE_DIR)
 	.filter((f) => f.endsWith(".tsx") && f !== "background.tsx")
-	.map((f) => `?layout=${path.basename(f, ".tsx")}`);
-
-graphics.forEach((g) => {
-	if (g.file === "game.html") {
-		g.variations = gameSceneVariations;
-	}
-});
+	.map((f) => path.basename(f, ".tsx"));
 
 const ensureDir = (p: string) => {
 	if (!fs.existsSync(p)) fs.mkdirSync(p, {recursive: true});
@@ -241,51 +235,47 @@ async function main() {
 
 	const failures: string[] = [];
 
+	// Take a screenshot of the game screen of studio A.
+	const shootGame = (layout: string, outputPath: string) =>
+		shootUrl(
+			page,
+			`${BASE_URL}/bundles/${BUNDLE}/graphics/game.html?studio=A&layout=${layout}`,
+			outputPath,
+			1920,
+			1030,
+		);
+
 	// Graphics. For game.html, shoot every layout once per timer state
 	// (start / finished) so the regression covers both the pre-run and post-run
 	// display of every game-scene layout. Other graphics files are timer-state
 	// agnostic and are shot once.
 	for (const g of graphics) {
 		const base = path.basename(g.file, ".html");
-		const variations =
-			g.variations && g.variations.length > 0 ? g.variations : [""];
 
 		if (g.file === "game.html") {
 			for (const state of gameSceneStates) {
-				console.log(`seeding game-scene state: ${state.label}`);
 				await reseed(page, {timer: state.timer});
-				for (const v of variations) {
-					const tag = v ? v.replace(/[?&=]/g, "-") : "default";
-					const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/${g.file}${v}`;
-					const out = path.join(
-						SCREENSHOT_DIR,
-						"graphics",
-						`${base}-${tag}-${state.label}.png`,
-					);
+				for (const layout of LAYOUTS) {
+					const name = `${base}--layout-${layout}-${state.label}`;
 					try {
-						await shootUrl(page, url, out, g.width, g.height);
-					} catch (e) {
-						failures.push(
-							`graphics/${g.file}${v} (${state.label}): ${
-								(e as Error).message
-							}`,
+						await shootGame(
+							layout,
+							path.join(SCREENSHOT_DIR, "graphics", `${name}.png`),
 						);
+					} catch (e) {
+						failures.push(`graphics/${name}: ${(e as Error).message}`);
 					}
 				}
 			}
-			// Reset timer back to start so subsequent (non-game) shots & variation
-			// loops start from a known baseline.
+			// Reset so subsequent (non-game) shots start from a known baseline.
 			await reseed(page, {timer: startTimer});
 		} else {
-			for (const v of variations) {
-				const tag = v ? v.replace(/[?&=]/g, "-") : "default";
-				const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/${g.file}${v}`;
-				const out = path.join(SCREENSHOT_DIR, "graphics", `${base}-${tag}.png`);
-				try {
-					await shootUrl(page, url, out, g.width, g.height);
-				} catch (e) {
-					failures.push(`graphics/${g.file}${v}: ${(e as Error).message}`);
-				}
+			const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/${g.file}`;
+			const out = path.join(SCREENSHOT_DIR, "graphics", `${base}.png`);
+			try {
+				await shootUrl(page, url, out, g.width, g.height);
+			} catch (e) {
+				failures.push(`graphics/${g.file}: ${(e as Error).message}`);
 			}
 		}
 	}
@@ -325,45 +315,45 @@ async function main() {
 	// via the audio-active replicant and re-shoot representative layouts that
 	// cover each nameplate variant (solo two-row / race single-row / race
 	// two-row, plus commentator two-row). Not every layout — just enough to
-	// cover the nameplate variations the glow can appear in. current-run is
+	// cover the nameplate variations the glow can appear in. The run is
 	// still the default (4 runners / 2 commentators) at this point.
 	console.log("seeding audio glow state");
-	await reseed(page, {"audio-active": audioGlowState});
+	await reseed(page, {"audio-active": {A: audioGlowState}});
 	for (const layout of audioGlowLayouts) {
-		const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/game.html?layout=${layout}`;
 		const out = path.join(
 			SCREENSHOT_DIR,
 			"variations",
 			`audio-glow-${layout}.png`,
 		);
 		try {
-			await shootUrl(page, url, out, 1920, 1030);
+			await shootGame(layout, out);
 		} catch (e) {
 			failures.push(`variations/audio-glow/${layout}: ${(e as Error).message}`);
 		}
 	}
 	// Reset audio-active so later (commentator-count) shots are not affected.
 	await reseed(page, {
-		"audio-active": {runners: [], commentators: [], games: []},
+		"audio-active": {},
 	});
 
 	// Commentator-count variations. The default capture above used 2 commentators;
-	// here we re-seed current-run with 0 and 1 commentator versions and re-shoot
+	// here we set the run of studio A to 0 and 1 commentator versions and re-shoot
 	// representative game-scene layouts so the regression covers all 3 patterns.
-	const baseRun = fixtures["current-run"] as Record<string, unknown>;
 	for (const variation of commentatorVariations) {
 		console.log(`seeding commentator variation: ${variation.label}`);
-		const variantRun = {...baseRun, commentators: variation.commentators};
-		await reseed(page, {"current-run": variantRun});
+		const run = {
+			...sampleRun,
+			commentators: variation.commentators,
+		};
+		await reseed(page, {"run-edits": {[run.pk]: run}});
 		for (const layout of commentatorVariationLayouts) {
-			const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/game.html?layout=${layout}`;
 			const out = path.join(
 				SCREENSHOT_DIR,
 				"variations",
 				`game-${layout}-${variation.label}.png`,
 			);
 			try {
-				await shootUrl(page, url, out, 1920, 1030);
+				await shootGame(layout, out);
 			} catch (e) {
 				failures.push(
 					`variations/${layout}/${variation.label}: ${(e as Error).message}`,

@@ -1,6 +1,6 @@
 import gsap from "gsap";
 import {ReactNode, createContext, useEffect, useState} from "react";
-import {useReplicant} from "../../../use-replicant";
+import {useStudioRun} from "../../../studio";
 
 type DisplayLabel = "twitter" | "twitch" | "youtube";
 
@@ -9,7 +9,7 @@ export const SyncDisplayContext = createContext<DisplayLabel>("twitter");
 export const SyncDisplayProvider = ({children}: {children: ReactNode}) => {
 	const [display, setDisplay] = useState<DisplayLabel>("twitter");
 
-	const currentRun = useReplicant("current-run");
+	const currentRun = useStudioRun();
 	const participants = [
 		...(currentRun?.runners ?? []),
 		...(currentRun?.commentators ?? []),

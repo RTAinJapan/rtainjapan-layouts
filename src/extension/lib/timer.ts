@@ -128,7 +128,7 @@ export const newTimer = (seconds = 0): Timer => {
 		formatted: formatHMS(hms),
 		timestamp: Date.now(),
 		timerState: "Stopped",
-		results: [null, null, null, null],
+		results: {},
 		forfeit: false,
 	};
 };

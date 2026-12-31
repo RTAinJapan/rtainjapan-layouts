@@ -23,8 +23,8 @@ export const GameTimer = (props: {fontSize: number; style?: CSSProperties}) => {
 
 	let color = stateToColor(timer.timerState);
 	if (
-		timer.results.length >= 1 &&
-		timer.results.every((result) => result?.["forfeit"])
+		Object.keys(timer.results).length === 4 &&
+		Object.values(timer.results).every((result) => result.forfeit)
 	) {
 		color = text.timerPaused;
 	}

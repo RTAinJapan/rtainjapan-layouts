@@ -1,7 +1,7 @@
 import {CSSProperties, FunctionComponent} from "react";
 import {background, border} from "../styles/colors";
 import iconNoCamera from "../images/icon/icon_nocamera.svg";
-import {useCurrentRun} from "./lib/hooks";
+import {useStudioRun} from "../../studio";
 
 type CameraSetting = "camera" | "no-camera" | "empty";
 
@@ -80,7 +80,7 @@ const CameraContent = ({cameras}: {cameras: CameraSettings}) => {
 const calcCameraSetting = (bool?: boolean) => (bool ? "camera" : "no-camera");
 
 const useCameraSettings = (): CameraSettings => {
-	const currentRun = useCurrentRun();
+	const currentRun = useStudioRun();
 	const cameras = currentRun?.runners.map((runner) => runner.camera);
 
 	if (!cameras) {

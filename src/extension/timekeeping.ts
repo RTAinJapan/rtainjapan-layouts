@@ -1,17 +1,22 @@
+import {klona as clone} from "klona/json";
 import {setInterval, clearInterval} from "node:timers";
 import {increment, newTimer, parseSeconds, setSeconds} from "./lib/timer";
 import {NodeCG} from "./nodecg";
+import type {Runs} from "./runs";
 
 const TRY_TICK_INTERVAL = 10;
 
 const getDefaultTimer = () => newTimer(0);
 
-export const timekeeping = (nodecg: NodeCG) => {
+export const timekeeping = (nodecg: NodeCG, {getRun}: Runs) => {
 	const checklistRep = nodecg.Replicant("checklist");
-	const currentRunRep = nodecg.Replicant("current-run");
+	const checklistProgressRep = nodecg.Replicant("checklist-progress");
+	const progressRep = nodecg.Replicant("progress");
 	const timerRep = nodecg.Replicant("timer", {
 		defaultValue: getDefaultTimer(),
 	});
+
+	const getCurrentRun = () => getRun(progressRep.value?.currentRunPk);
 
 	/**
 	 * The UNIX time when the timer incremented last time
@@ -48,11 +53,11 @@ export const timekeeping = (nodecg: NodeCG) => {
 			return;
 		}
 		// Don't start if checklist is not completed
+		const completed =
+			checklistProgressRep.value?.[progressRep.value?.currentRunPk ?? ""] ?? [];
 		if (
 			!checklistRep.value ||
-			checklistRep.value.some(
-				(item) => !currentRunRep.value?.completedChecklist.includes(item.pk),
-			)
+			checklistRep.value.some((item) => !completed.includes(item.pk))
 		) {
 			return;
 		}
@@ -88,56 +93,34 @@ export const timekeeping = (nodecg: NodeCG) => {
 		}
 		stop();
 		setSeconds(timerRep.value, 0);
-		timerRep.value.results = [null, null, null, null];
+		timerRep.value.results = {};
 	};
 
 	/**
 	 * Re-calculates the podium place for all runners.
 	 */
 	const recalcPlaces = () => {
-		if (!timerRep.value || !currentRunRep.value) {
+		const currentRun = getCurrentRun();
+		if (!timerRep.value || !currentRun) {
 			return;
 		}
-		const finishedResults = timerRep.value.results
+		const {results} = timerRep.value;
+		Object.values(results)
 			.filter((result) => {
-				if (result) {
-					result.place = 0;
-					return !result.forfeit;
-				}
-				return false;
+				result.place = 0;
+				return !result.forfeit;
 			})
-			.sort((a, b) => {
-				if (!a) {
-					return -1;
-				}
-				if (!b) {
-					return 1;
-				}
-				return a["raw"] - b["raw"];
+			.sort((a, b) => a.raw - b.raw)
+			.forEach((result, index) => {
+				result.place = index + 1;
 			});
-		finishedResults.forEach((r, index) => {
-			if (!r) {
-				return;
-			}
-			r.place = index + 1;
-		});
-
-		if (currentRunRep.value.runners === undefined) {
-			return;
-		}
 
 		// 全ての走者のresultが入ってるかをチェックし、入ってたらマスタータイマーを止める
-		// 名前が入ってない走者は無視する
-		const allRunnersFinished = currentRunRep.value.runners.every(
-			(runner, index) =>
-				Boolean(
-					!runner.name || (timerRep.value && timerRep.value.results[index]),
-				),
-		);
-		const onSlotRunnersAreFinished = timerRep.value.results.every(
-			(result) => result !== null,
-		);
-		if (allRunnersFinished || onSlotRunnersAreFinished) {
+		// 名前が入ってない走者と、ダッシュボードで操作できない5人目以降は無視する
+		const allRunnersFinished = currentRun.runners
+			.slice(0, 4)
+			.every((runner) => !runner.name || results[runner.pk]);
+		if (allRunnersFinished) {
 			stop();
 			timerRep.value.timerState = "Finished";
 		}
@@ -145,32 +128,35 @@ export const timekeeping = (nodecg: NodeCG) => {
 
 	/**
 	 * Marks a runner as complete.
-	 * @param data.index - The runner to modify.
+	 * @param data.runnerPk - The runner to modify.
 	 * @param data.forfeit - Whether or not the runner forfeit.
 	 */
-	const completeRunner = (data: {index: number; forfeit: boolean}) => {
+	const completeRunner = (data: {runnerPk: number; forfeit: boolean}) => {
 		if (!timerRep.value) {
 			return;
 		}
-		if (!timerRep.value.results[data.index]) {
-			timerRep.value.results[data.index] = newTimer(timerRep.value.raw);
-		}
-		const result = timerRep.value.results[data.index];
-		if (result) {
-			result["forfeit"] = data.forfeit;
-			recalcPlaces();
-		}
+		const {results: _, ...time} = newTimer(timerRep.value.raw);
+		timerRep.value.results = {
+			...clone(timerRep.value.results),
+			[data.runnerPk]: {
+				...clone(timerRep.value.results[data.runnerPk] ?? time),
+				forfeit: data.forfeit,
+			},
+		};
+		recalcPlaces();
 	};
 
 	/**
 	 * Marks a runner as still running.
-	 * @param index - The runner to modify.
+	 * @param runnerPk - The runner to modify.
 	 */
-	const resumeRunner = (index: number) => {
-		if (!timerRep.value) {
+	const resumeRunner = (runnerPk: number) => {
+		if (!timerRep.value?.results[runnerPk]) {
 			return;
 		}
-		timerRep.value.results[index] = null;
+		const results = clone(timerRep.value.results);
+		delete results[runnerPk];
+		timerRep.value.results = results;
 		recalcPlaces();
 		if (timerRep.value.timerState !== "Finished") {
 			return;
@@ -184,17 +170,18 @@ export const timekeeping = (nodecg: NodeCG) => {
 
 	/**
 	 * Edits the final time of a results.
-	 * @param index - The runner to modify time of.
+	 * @param runnerPk - The runner to modify time of.
 	 * @param newTime - A hh:mm:ss/mm:ss formatted new time.
 	 */
 	const editTime = ({
-		index,
+		runnerPk,
 		newTime,
 	}: {
-		index: number | "master";
+		runnerPk: number | "master";
 		newTime: string;
 	}) => {
-		if (!timerRep.value || !currentRunRep.value) {
+		const currentRun = getCurrentRun();
+		if (!timerRep.value || !currentRun) {
 			return;
 		}
 		if (!newTime) {
@@ -206,20 +193,17 @@ export const timekeeping = (nodecg: NodeCG) => {
 			return;
 		}
 
-		if (index === "master") {
+		if (runnerPk === "master") {
 			setSeconds(timerRep.value, newSeconds);
 			return;
 		}
-		const result = timerRep.value.results[index];
+		const result = timerRep.value.results[runnerPk];
 		if (!result) {
 			return;
 		}
 		setSeconds(result, newSeconds);
 		recalcPlaces();
-		if (
-			currentRunRep.value.runners &&
-			currentRunRep.value.runners.length === 1
-		) {
+		if (currentRun.runners.length === 1) {
 			setSeconds(timerRep.value, newSeconds);
 		}
 	};

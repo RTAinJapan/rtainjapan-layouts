@@ -5,7 +5,7 @@ import Flag from "@mui/icons-material/Flag";
 import Undo from "@mui/icons-material/Undo";
 import {styled} from "@mui/material/styles";
 import {FC, useState} from "react";
-import {Timer} from "../../../../nodecg/replicants";
+import {Runner as RunnerInfo, Timer} from "../../../../nodecg/replicants";
 import {ColoredButton} from "../lib/colored-button";
 import {EditTimeModal} from "./edit";
 
@@ -51,8 +51,7 @@ const EmptySlot = styled("div")({
 });
 
 type Props = {
-	runner: string | undefined;
-	checklistCompleted: boolean;
+	runner: RunnerInfo | undefined;
 	timer: Timer;
 	index: number;
 };
@@ -60,7 +59,7 @@ type Props = {
 export const Runner: FC<Props> = (props) => {
 	const [isModalOpened, setIsModalOpened] = useState(false);
 
-	if (!props.runner) {
+	if (!props.runner?.name) {
 		return (
 			<Container index={props.index}>
 				<EmptySlot>― EMPTY SLOT ―</EmptySlot>
@@ -68,7 +67,8 @@ export const Runner: FC<Props> = (props) => {
 		);
 	}
 
-	const result = props.timer.results[props.index];
+	const runnerPk = props.runner.pk;
+	const result = props.timer.results[runnerPk];
 	const shouldShowResume = Boolean(result);
 	const shouldDisableEdit = !shouldShowResume;
 	const shouldShowFinish = Boolean(!result || result["forfeit"]);
@@ -81,7 +81,7 @@ export const Runner: FC<Props> = (props) => {
 		<Container index={props.index}>
 			<RunnerContainer>
 				<div>
-					<RunnerName>{props.runner}</RunnerName>
+					<RunnerName>{props.runner.name}</RunnerName>
 					<RunnerStatus finished={!shouldShowFinish}>{status}</RunnerStatus>
 				</div>
 				<ButtonContainer>
@@ -92,7 +92,7 @@ export const Runner: FC<Props> = (props) => {
 								fullWidth: true,
 								onClick: () => {
 									nodecg.sendMessage("completeRunner", {
-										index: props.index,
+										runnerPk,
 										forfeit: false,
 									});
 								},
@@ -109,7 +109,7 @@ export const Runner: FC<Props> = (props) => {
 							ButtonProps={{
 								fullWidth: true,
 								onClick: () => {
-									nodecg.sendMessage("resumeRunner", props.index);
+									nodecg.sendMessage("resumeRunner", runnerPk);
 								},
 								disabled: timerIsZero,
 							}}
@@ -125,7 +125,7 @@ export const Runner: FC<Props> = (props) => {
 								fullWidth: true,
 								onClick: () => {
 									nodecg.sendMessage("completeRunner", {
-										index: props.index,
+										runnerPk,
 										forfeit: true,
 									});
 								},
@@ -156,7 +156,7 @@ export const Runner: FC<Props> = (props) => {
 					onFinish={(value?: string) => {
 						if (value) {
 							nodecg.sendMessage("editTime", {
-								index: props.index,
+								runnerPk,
 								newTime: value,
 							});
 						}

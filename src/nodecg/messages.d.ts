@@ -1,4 +1,4 @@
-import {Tweets, Run, TweetsTemp} from "./replicants";
+import {Tweets, Run, Studio, TweetsTemp} from "./replicants";
 
 export type MessageMap = {
 	showTweet: {
@@ -21,17 +21,26 @@ export type MessageMap = {
 	"spotify:login": {result: string};
 	discardTweet: {data: string};
 	selectTweet: {data: string};
-	completeRunner: {data: {index: number; forfeit: boolean}};
+	// 走者は、順番ではなく pk で指定する
+	completeRunner: {data: {runnerPk: number; forfeit: boolean}};
 	resumeRunner: {data: number};
-	editTime: {data: {index: number | "master"; newTime: string}};
+	editTime: {data: {runnerPk: number | "master"; newTime: string}};
 	startTimer: {data?: false};
 	stopTimer: {};
 	resetTimer: {};
-	setCurrentRunByIndex: {data: number};
+	// スタジオのゲーム画面
+	"studio:loadRun": {data: {studio: string; runPk: number}; error: string};
+	"studio:setAudio": {
+		data: {studio: string; audio: Studio["audio"]};
+		error: string;
+	};
+	// ゲームの情報の編集。discardRunEdit は、編集した内容を捨てて schedule の内容に戻す
+	editRun: {data: Run; error: string};
+	discardRunEdit: {data: number; error: string};
+	// 配信全体の現在のゲーム
+	setCurrentRun: {data: number};
 	nextRun: {};
 	previousRun: {};
-	modifyRun: {data: Run; error: string};
-	refreshRun: {data: "current" | "next"};
 	toggleCheckbox: {data: {runPk: number; checkPk: string; checked: boolean}};
 	resetChecklist: {};
 	"obs:connect": {};

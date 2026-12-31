@@ -10,13 +10,14 @@ import {useReplicant} from "../../use-replicant";
 import {render} from "../../render";
 import type {AudioConfig} from "../../../nodecg/generated/audio-config";
 import {parseStrip, stripId} from "../../../extension/lib/strip";
+import {studios} from "../../studio";
 
 // このパネルは「イベント開始前に1回だけ設定して放置」する内容に限定する。
 //   - WING 接続情報 (IP / ポート / 閾値 / 配信 Main bus)
-//   - 卓 (A/B) プリセットのデフォルト ch
+//   - スタジオごとのマイク・ゲーム音のプリセット
 //   - シーン切替に連動して動かすフェーダー (配信担当ダッシュボードのシーン切替から使う)
-// 各 run の卓選択・走者/解説 ch 入力は配信担当ダッシュボード (tech) の
-// 「編集：現在/次のゲーム」モーダル側で行う (schedule/edit.tsx)。
+// 各 run の走者/解説 ch の変更はスタジオ用ダッシュボード (studio) の
+// 「編集」で行う (studio/run-form.tsx)。
 //
 // イベント中の誤操作で設定を書き換えないよう、鉛筆アイコンで編集開始 →
 // チェックで確定 (replicant 反映) / Undo で破棄、という編集ロックを設ける。
@@ -33,7 +34,7 @@ const labelStyle: React.CSSProperties = {
 
 const fmtCsv = (arr?: string[]) => (arr ?? []).join(", ");
 
-// 卓プリセットの 1 欄を解釈する。`ch/1, aux/2` のようにカンマ区切りで書く。
+// プリセットの 1 欄を解釈する。`ch/1, aux/2` のようにカンマ区切りで書く。
 // 数字だけなら ch とみなす (`1` → `ch/1`)。解釈できなかったものは bad に入れる
 const parseStripList = (csv: string): {value: string[]; bad: string[]} => {
 	const value: string[] = [];
@@ -49,8 +50,9 @@ const parseStripList = (csv: string): {value: string[]; bad: string[]} => {
 };
 
 type DeckText = {runners: string; commentators: string; games: string};
-type DecksText = {A: DeckText; B: DeckText};
-type DeckField = `deck.${keyof DecksText}.${keyof DeckText}`;
+// スタジオの id → 入力欄の文字列
+type DecksText = Record<string, DeckText>;
+type DeckField = `deck.${string}.${keyof DeckText}`;
 
 const deckRowLabels: Record<keyof DeckText, string> = {
 	runners: "走者",
@@ -58,21 +60,21 @@ const deckRowLabels: Record<keyof DeckText, string> = {
 	games: "ゲーム音",
 };
 
-// 卓プリセットを解釈する。直せない入力があれば、どの欄が何で駄目かをすべて返す
+// プリセットを解釈する。直せない入力があれば、どの欄が何で駄目かをすべて返す
 const parseDecks = (
 	text: DecksText,
 ):
 	| {value: NonNullable<AudioConfig["decks"]>; errors: []}
 	| {value: null; errors: Array<{field: DeckField; message: string}>} => {
 	const errors: Array<{field: DeckField; message: string}> = [];
-	const deck = (d: keyof DecksText) => {
+	const deck = ({id: d, name}: (typeof studios)[number]) => {
 		const kinds = ["runners", "commentators", "games"] as const;
 		const [runners, commentators, games] = kinds.map((kind) => {
-			const {value, bad} = parseStripList(text[d][kind]);
+			const {value, bad} = parseStripList(text[d]?.[kind] ?? "");
 			if (bad.length > 0) {
 				errors.push({
 					field: `deck.${d}.${kind}`,
-					message: `${d}卓プリセットの${deckRowLabels[kind]}: 「${bad.join("」「")}」は ch/1〜ch/40 か aux/1〜aux/8 で入力してください`,
+					message: `${name}のプリセットの${deckRowLabels[kind]}: 「${bad.join("」「")}」は ch/1〜ch/40 か aux/1〜aux/8 で入力してください`,
 				});
 			}
 			return value;
@@ -83,23 +85,24 @@ const parseDecks = (
 			games: games ?? [],
 		};
 	};
-	const value = {A: deck("A"), B: deck("B")};
+	const value = Object.fromEntries(
+		studios.map((studio) => [studio.id, deck(studio)]),
+	);
 	if (errors.length > 0) return {value: null, errors};
 	return {value, errors: []};
 };
 
-const decksToText = (decks?: AudioConfig["decks"]): DecksText => ({
-	A: {
-		runners: fmtCsv(decks?.A?.runners),
-		commentators: fmtCsv(decks?.A?.commentators),
-		games: fmtCsv(decks?.A?.games),
-	},
-	B: {
-		runners: fmtCsv(decks?.B?.runners),
-		commentators: fmtCsv(decks?.B?.commentators),
-		games: fmtCsv(decks?.B?.games),
-	},
-});
+const decksToText = (decks?: AudioConfig["decks"]): DecksText =>
+	Object.fromEntries(
+		studios.map(({id}) => [
+			id,
+			{
+				runners: fmtCsv(decks?.[id]?.runners),
+				commentators: fmtCsv(decks?.[id]?.commentators),
+				games: fmtCsv(decks?.[id]?.games),
+			},
+		]),
+	);
 
 // シーン連動フェーダーの入力。数値も文字列のまま持ち、確定時に解釈する
 // (数値のまま持つと "-" を打った時点で 0 に戻ってしまい、負の値を打てない)。
@@ -318,7 +321,7 @@ const ConnectionSettings = ({
 			? {
 					color: STATUS_COLOR.yellow,
 					label: "未割り当て",
-					hint: "「編集：現在のゲーム」で卓を選んでください",
+					hint: "スタジオにゲームを読み込んでください",
 				}
 			: state === "receiving"
 				? {
@@ -454,7 +457,7 @@ const ConnectionSettings = ({
 	);
 };
 
-// 卓 (A/B) プリセットの編集。編集中は decksText(文字列バッファ)を表示、
+// スタジオごとのプリセットの編集。編集中は decksText(文字列バッファ)を表示、
 // 非編集中は replicant の値をそのまま表示する。
 const DeckTemplates = ({
 	readDecks,
@@ -468,7 +471,7 @@ const DeckTemplates = ({
 	edit: boolean;
 	// エラーのある入力欄
 	invalid: ReadonlySet<string>;
-	onText: (d: "A" | "B", kind: keyof DeckText, value: string) => void;
+	onText: (d: string, kind: keyof DeckText, value: string) => void;
 }) => {
 	const rows: Array<{
 		kind: keyof DeckText;
@@ -483,15 +486,16 @@ const DeckTemplates = ({
 	return (
 		<details style={{marginTop: 6}} open>
 			<summary style={{cursor: "pointer", fontSize: 13, opacity: 0.7}}>
-				卓プリセット
+				スタジオごとのプリセット
 			</summary>
 			<div style={{marginTop: 8, fontSize: 12, opacity: 0.7}}>
 				WINGのストリップを ch/1 (ch 1〜40) や aux/1 (aux 1〜8)
-				のようにカンマ区切りで入力。数字だけなら ch
+				のようにカンマ区切りで入力。数字だけなら
+				ch。スタジオにゲームを読み込んだときに割り当てます
 			</div>
-			{(["A", "B"] as const).map((d) => (
+			{studios.map(({id: d, name}) => (
 				<div key={d} style={{marginTop: 6}}>
-					<label style={labelStyle}>{d}卓プリセット</label>
+					<label style={labelStyle}>{name}</label>
 					<div
 						style={{display: "grid", gridTemplateColumns: "60px 1fr", gap: 6}}
 					>
@@ -504,7 +508,7 @@ const DeckTemplates = ({
 									type='text'
 									value={
 										edit
-											? decksText[d][r.kind]
+											? (decksText[d]?.[r.kind] ?? "")
 											: fmtCsv(readDecks?.[d]?.[r.kind])
 									}
 									disabled={!edit}
@@ -700,8 +704,14 @@ const App = () => {
 	}, [config, edit]);
 
 	const patch = (p: Partial<AudioConfig>) => setDraft((d) => ({...d, ...p}));
-	const setText = (d: "A" | "B", kind: keyof DeckText, value: string) =>
-		setDecksText((t) => ({...t, [d]: {...t[d], [kind]: value}}));
+	const setText = (d: string, kind: keyof DeckText, value: string) =>
+		setDecksText((t) => ({
+			...t,
+			[d]: {
+				...(t[d] ?? {runners: "", commentators: "", games: ""}),
+				[kind]: value,
+			},
+		}));
 
 	const confirm = () => {
 		const {value: sceneFade} = parseFade(fadeText);
@@ -723,7 +733,8 @@ const App = () => {
 			hysteresisDb: draft.hysteresisDb ?? 3,
 			holdMs: draft.holdMs ?? 300,
 			mainSendThresholdDb: draft.mainSendThresholdDb ?? -60,
-			decks,
+			// 今の設定にないスタジオのプリセットも、次に使うときのために残す
+			decks: {...config?.decks, ...decks},
 			sceneFade,
 		};
 		configRep.value = cleaned;

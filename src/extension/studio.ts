@@ -1,0 +1,54 @@
+import path from "path";
+import {presetAudio} from "./lib/audio-preset";
+import {listenWithError} from "./lib/listen";
+import {getStudios} from "./lib/studios";
+import type {NodeCG} from "./nodecg";
+import type {Runs} from "./runs";
+
+// スタジオごとに名前の違う replicant を作るので、スキーマの場所を明示する
+// (既定では replicant 名と同じ名前のファイルが使われる)。
+const SCHEMA_PATH = path.join(__dirname, "..", "schemas", "studio.json");
+
+/** config のスタジオごとに `studio:<id>` を宣言する。ほかの処理より先に呼ぶ */
+export const declareStudios = (nodecg: NodeCG) =>
+	getStudios(nodecg.bundleConfig).map((studio) => ({
+		...studio,
+		rep: nodecg.Replicant(`studio:${studio.id}`, {schemaPath: SCHEMA_PATH}),
+	}));
+
+export type Studios = ReturnType<typeof declareStudios>;
+
+/**
+ * スタジオのゲーム画面の中身 (出すゲーム・マイク割り当て) を操作する。
+ * レイアウトは OBS のシーンごとに決まるので、ここでは持たず game.html の URL で指定する。
+ * ゲームの情報は全体で共通なので、ここでは pk だけを持つ (runs.ts)。
+ * タイマーは全スタジオ共通で、timekeeping.ts が扱う。
+ *
+ * replicant への書き込みはすべて extension で行う。ダッシュボードから replicant 全体を
+ * 書き戻すと、同時に操作している別の人の変更が失われるため。
+ */
+export const studio = (nodecg: NodeCG, studios: Studios, {getRun}: Runs) => {
+	const configRep = nodecg.Replicant("audio-config");
+
+	const getValue = (id: string) => {
+		const value = studios.find((s) => s.id === id)?.rep.value;
+		if (!value) {
+			throw new Error(`Unknown studio: ${id}`);
+		}
+		return value;
+	};
+
+	listenWithError(nodecg, "studio:loadRun", ({studio: id, runPk}) => {
+		const value = getValue(id);
+		const run = getRun(runPk);
+		if (!run) {
+			throw new Error(`Run not found in schedule: ${runPk}`);
+		}
+		value.runPk = run.pk;
+		value.audio = presetAudio(configRep.value?.decks?.[id], run);
+	});
+
+	listenWithError(nodecg, "studio:setAudio", ({studio: id, audio}) => {
+		getValue(id).audio = audio;
+	});
+};

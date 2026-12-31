@@ -1,11 +1,12 @@
 import {Checklist} from "./generated/checklist";
-import {CurrentRun} from "./generated/current-run";
-import {NextRun} from "./generated/next-run";
+import {ChecklistProgress} from "./generated/checklist-progress";
+import {RunEdits} from "./generated/run-edits";
 import {Schedule} from "./generated/schedule";
 import {Tweets} from "./generated/tweets";
 import {TweetsTemp} from "./generated/tweets-temp";
 import {TweetsTempImages} from "./generated/tweets-temp-images";
 import {Timer} from "./generated/timer";
+import {Studio} from "./generated/studio";
 import {Spotify} from "./generated/spotify";
 import {Spreadsheet} from "./generated/spreadsheet";
 import {Obs} from "./generated/obs";
@@ -28,17 +29,17 @@ import {Announcements} from "./generated/announcements";
 import {PlayingMusic} from "./generated/playing-music";
 import {CurrentEvent} from "./generated/current-event";
 import {AudioActive} from "./generated/audio-active";
-import {AudioAssignment} from "./generated/audio-assignment";
 import {AudioChannelNames} from "./generated/audio-channel-names";
 import {AudioConfig} from "./generated/audio-config";
 import {AudioStatus} from "./generated/audio-status";
-import {Ending} from "./generated/ending";
+import {Progress} from "./generated/progress";
 import {SetupCounter} from "./generated/setup-counter";
 import {SceneSwitch} from "./generated/scene-switch";
 import {ObsTransitionDurations} from "./generated/obs-transition-durations";
 import {TrackerWebsocketStatus} from "./generated/tracker-websocket-status";
 
-type Run = NonNullable<CurrentRun>;
+type Run = Schedule[number];
+type RunnerResult = Timer["results"][string];
 type Runner = Run["runners"][number];
 type Commentator = NonNullable<Run["commentators"][number]>;
 
@@ -57,12 +58,13 @@ type Assets = {
 
 type ReplicantMap = {
 	checklist: Checklist;
-	"current-run": CurrentRun;
-	"next-run": NextRun;
+	"checklist-progress": ChecklistProgress;
+	"run-edits": RunEdits;
 	schedule: Schedule;
 	spotify: Spotify;
 	spreadsheet: Spreadsheet;
 	timer: Timer;
+	[studio: `studio:${string}`]: Studio;
 	tweets: Tweets;
 	"tweets-temp": TweetsTemp;
 	"tweets-temp-images": TweetsTempImages;
@@ -93,11 +95,10 @@ type ReplicantMap = {
 	"playing-music": PlayingMusic;
 	"current-event": CurrentEvent;
 	"audio-active": AudioActive;
-	"audio-assignment": AudioAssignment;
 	"audio-channel-names": AudioChannelNames;
 	"audio-config": AudioConfig;
 	"audio-status": AudioStatus;
-	ending: Ending;
+	progress: Progress;
 	"setup-counter": SetupCounter;
 	"scene-switch": SceneSwitch;
 	"obs-transition-durations": ObsTransitionDurations;
@@ -108,12 +109,14 @@ type ReplicantMap = {
 export type {
 	ReplicantMap,
 	Checklist,
-	CurrentRun,
-	NextRun,
+	AudioConfig,
+	RunEdits,
 	Schedule,
 	Tweets,
 	TweetsTemp,
 	Timer,
+	RunnerResult,
+	Studio,
 	Spotify,
 	Spreadsheet,
 	Run,

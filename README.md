@@ -27,6 +27,10 @@ docker compose up
 
 The NodeCG image is built from `docker/nodecg/Dockerfile` (NodeCG v2 on Node.js 26) on the first run. Run `docker compose up --build` to rebuild it, e.g. to pick up a newer NodeCG 2.x release.
 
+## Studios
+
+Game screens are managed per studio. List the studios in `studios` of cfg/rtainjapan-layouts.json and open `game.html?studio=<id>&layout=<layout>` for each of them. See [docs/studio.md](docs/studio.md) for details.
+
 ## Credits
 
 - [NodeCG](https://github.com/nodecg/nodecg): Main framework. Made by Lange and contributors.

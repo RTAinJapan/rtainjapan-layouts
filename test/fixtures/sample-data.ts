@@ -43,7 +43,7 @@ const sampleCommentators = [
 	{name: "kaisetsu_beta", twitter: "kaisetsu_beta"},
 ];
 
-const sampleRun = {
+export const sampleRun = {
 	pk: 100,
 	index: 3,
 	title: "サンプルゲーム デラックス",
@@ -57,7 +57,6 @@ const sampleRun = {
 	runners: sampleRunners,
 	commentators: sampleCommentators,
 	twitchGameId: "0",
-	completedChecklist: [],
 };
 
 // 解説者数のバリエーション
@@ -102,13 +101,13 @@ export const audioGlowLayouts: string[] = [
 // 撮るための timer fixture。
 //
 // startTimer はデフォルトの fixtures.timer と同等で、グローバルが Running、
-// results は全 null。各走者 nameplate のタイム表示は (race=true でも) 非表示
+// results は空。各走者 nameplate のタイム表示は (race=true でも) 非表示
 // になる。
 //
-// finishedTimer はグローバルが Finished、results[0..2] が完走、results[3] が
+// finishedTimer はグローバルが Finished、pk 1〜3 の走者が完走、4 が
 // リタイア (forfeit=true) の状態。
 // - 1人 layout (race=false) では global timer が Finished 色で表示される
-// - 2〜4人 layout (race=true) では各走者の results[i] に応じて完走タイム /
+// - 2〜4人 layout (race=true) では各走者の results に応じて完走タイム /
 //   リタイア表示が出る
 // この1つの fixture で全 game-scene layout の完走後表示をカバーする。
 const finishedTimestamp = Date.now();
@@ -122,7 +121,7 @@ export const startTimer = {
 	timestamp: finishedTimestamp,
 	timerState: "Running",
 	forfeit: false,
-	results: [null, null, null, null],
+	results: {},
 };
 
 export const finishedTimer = {
@@ -136,9 +135,10 @@ export const finishedTimer = {
 	timestamp: finishedTimestamp,
 	timerState: "Finished",
 	forfeit: false,
-	results: [
+	// 走者の pk → タイム
+	results: {
 		// 1着
-		{
+		1: {
 			raw: 1931,
 			hours: 0,
 			minutes: 32,
@@ -150,7 +150,7 @@ export const finishedTimer = {
 			place: 1,
 		},
 		// 2着
-		{
+		2: {
 			raw: 2142,
 			hours: 0,
 			minutes: 35,
@@ -162,7 +162,7 @@ export const finishedTimer = {
 			place: 2,
 		},
 		// 3着
-		{
+		3: {
 			raw: 2285,
 			hours: 0,
 			minutes: 38,
@@ -174,7 +174,7 @@ export const finishedTimer = {
 			place: 3,
 		},
 		// リタイア
-		{
+		4: {
 			raw: 1500,
 			hours: 0,
 			minutes: 25,
@@ -184,10 +184,10 @@ export const finishedTimer = {
 			timerState: "Stopped",
 			forfeit: true,
 		},
-	],
+	},
 };
 
-// game.html?layout=X を撮るときの timer 状態セット。screenshot-graphics.ts は
+// game.html?studio=A&layout=X を撮るときの timer 状態セット。screenshot-graphics.ts は
 // game-scene の全 layout についてこの2状態を撮影し、graphics/ 直下に
 //   game--layout-<layout>-<label>.png
 // として出力する。
@@ -215,15 +215,23 @@ const sampleNextRun = {
 	],
 	commentators: [{name: "next_kaisetsu"}, null],
 	twitchGameId: "0",
-	completedChecklist: [],
+};
+
+const sampleStudio = {
+	runPk: sampleRun.pk,
+	audio: {runners: [], commentators: [], games: []},
 };
 
 const now = Date.now();
 
 // 最終的にできあがるreplicant全体
 export const fixtures: Record<string, unknown> = {
-	"current-run": sampleRun,
-	"next-run": sampleNextRun,
+	"studio:A": sampleStudio,
+	// 別のスタジオで次のゲームを準備している状態
+	"studio:B": {...sampleStudio, runPk: sampleNextRun.pk},
+	progress: {currentRunPk: sampleRun.pk, ending: false},
+	"run-edits": {},
+	"checklist-progress": {},
 	schedule: [
 		{...sampleRun, pk: 98, index: 1, title: "前の前のゲーム"},
 		{...sampleRun, pk: 99, index: 2, title: "前のゲーム"},
@@ -358,10 +366,9 @@ export const graphics: Array<{
 	file: string;
 	width: number;
 	height: number;
-	variations?: string[];
 }> = [
 	{file: "break.html", width: 1920, height: 1030},
-	{file: "game.html", width: 1920, height: 1030, variations: []},
+	{file: "game.html", width: 1920, height: 1030},
 	{file: "omnibar.html", width: 1920, height: 50},
 	{file: "countdown.html", width: 1920, height: 1080},
 	{file: "camera.html", width: 1920, height: 1080},

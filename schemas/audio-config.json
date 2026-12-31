@@ -53,12 +53,8 @@
 		},
 		"decks": {
 			"type": "object",
-			"additionalProperties": false,
-			"description": "A卓/B卓ごとの ch プリセット。編集モーダルで卓を選ぶと assignment に流し込まれる。値は WING channel-strip 番号。",
-			"properties": {
-				"A": {"$ref": "#/definitions/deckTemplate"},
-				"B": {"$ref": "#/definitions/deckTemplate"}
-			}
+			"additionalProperties": {"$ref": "#/definitions/deckTemplate"},
+			"description": "スタジオの id → ch プリセット。スタジオにゲームを読み込んだときに、そのスタジオの audio に流し込まれる。"
 		},
 		"sceneFade": {
 			"type": "object",

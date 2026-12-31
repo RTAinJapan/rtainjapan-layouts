@@ -1,13 +1,25 @@
 {
 	"$schema": "http://json-schema.org/draft-04/schema",
-
 	"type": "object",
 	"additionalProperties": false,
 	"properties": {
-		"raw": {"type": "number", "default": 0, "description": "タイマー経過秒"},
-		"hours": {"type": "number", "default": 0},
-		"minutes": {"type": "number", "default": 0},
-		"seconds": {"type": "number", "default": 0},
+		"raw": {
+			"type": "number",
+			"default": 0,
+			"description": "タイマー経過秒"
+		},
+		"hours": {
+			"type": "number",
+			"default": 0
+		},
+		"minutes": {
+			"type": "number",
+			"default": 0
+		},
+		"seconds": {
+			"type": "number",
+			"default": 0
+		},
 		"formatted": {
 			"type": "string",
 			"default": "0:00:00",
@@ -28,54 +40,66 @@
 			"type": "boolean",
 			"default": false
 		},
-
 		"results": {
-			"type": "array",
-			"items": {
-				"oneOf": [
-					{"type": "null"},
-					{
-						"type": "object",
-						"additionalProperties": false,
-						"properties": {
-							"raw": {"type": "number", "default": 0},
-							"hours": {"type": "number", "default": 0},
-							"minutes": {"type": "number", "default": 0},
-							"seconds": {"type": "number", "default": 0},
-							"formatted": {
-								"type": "string",
-								"default": "",
-								"description": "h:mm:ss形式の経過時間。走者ごとのタイムは、完走orリタイアの時のみセットされる"
-							},
-							"timestamp": {"type": "number", "default": 0},
-							"timerState": {
-								"enum": ["Finished", "Running", "Stopped"],
-								"type": "string",
-								"default": "Stopped",
-								"description": "Finished: 完走, Stopped: 開始前、リタイア"
-							},
-							"forfeit": {
-								"type": "boolean",
-								"default": false,
-								"description": "リタイアフラグ"
-							},
-							"place": {"type": "number", "multipleOf": 1},
-							"results": {"type": "array"}
-						},
-						"required": [
-							"raw",
-							"hours",
-							"minutes",
-							"seconds",
-							"formatted",
-							"timestamp",
-							"timerState",
-							"forfeit"
-						]
+			"type": "object",
+			"description": "走者の pk → 完走またはリタイアしたタイム。計測中の走者は含めない",
+			"additionalProperties": {
+				"type": "object",
+				"additionalProperties": false,
+				"properties": {
+					"raw": {
+						"type": "number",
+						"default": 0
+					},
+					"hours": {
+						"type": "number",
+						"default": 0
+					},
+					"minutes": {
+						"type": "number",
+						"default": 0
+					},
+					"seconds": {
+						"type": "number",
+						"default": 0
+					},
+					"formatted": {
+						"type": "string",
+						"default": "",
+						"description": "h:mm:ss形式の経過時間。走者ごとのタイムは、完走orリタイアの時のみセットされる"
+					},
+					"timestamp": {
+						"type": "number",
+						"default": 0
+					},
+					"timerState": {
+						"enum": ["Finished", "Running", "Stopped"],
+						"type": "string",
+						"default": "Stopped",
+						"description": "Finished: 完走, Stopped: 開始前、リタイア"
+					},
+					"forfeit": {
+						"type": "boolean",
+						"default": false,
+						"description": "リタイアフラグ"
+					},
+					"place": {
+						"type": "number",
+						"multipleOf": 1
 					}
+				},
+				"required": [
+					"raw",
+					"hours",
+					"minutes",
+					"seconds",
+					"formatted",
+					"timestamp",
+					"timerState",
+					"forfeit"
 				]
 			},
-			"default": [null, null, null, null]
+			"default": {}
 		}
 	},
 	"required": [

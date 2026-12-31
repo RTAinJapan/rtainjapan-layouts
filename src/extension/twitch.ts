@@ -18,7 +18,7 @@ export const twitch = (nodecg: NodeCG) => {
 	}
 
 	const twitchRep = nodecg.Replicant("twitchOauth");
-	const currentRunRep = nodecg.Replicant("current-run");
+	const progressRep = nodecg.Replicant("progress");
 	const scheduleRep = nodecg.Replicant("schedule");
 
 	const redirectPath = "/twitch-auth-callback";
@@ -102,7 +102,7 @@ export const twitch = (nodecg: NodeCG) => {
 				return;
 			}
 			const newRun = scheduleRep.value?.find(
-				(run) => run.pk === currentRunRep.value?.pk,
+				(run) => run.pk === progressRep.value?.currentRunPk,
 			);
 			if (!newRun) {
 				return;
@@ -134,6 +134,6 @@ export const twitch = (nodecg: NodeCG) => {
 		}
 	};
 
-	currentRunRep.on("change", update);
+	progressRep.on("change", update);
 	scheduleRep.on("change", update);
 };
