@@ -129,6 +129,12 @@
 			"pattern": "^(ch|aux)/[1-9][0-9]?$",
 			"description": "走者・解説に割り当てる WING のストリップ。`ch/25` (チャンネル 1..40) か `aux/1` (aux 1..8)"
 		},
+		"busNumber": {
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 16,
+			"description": "WING のバス (1..16)"
+		},
 		"deckTemplate": {
 			"type": "object",
 			"additionalProperties": false,
@@ -147,6 +153,16 @@
 					"type": "array",
 					"items": {"$ref": "#/definitions/assignStrip"},
 					"description": "runner index → ゲーム音のストリップ"
+				},
+				"runnerBuses": {
+					"type": "array",
+					"items": {"$ref": "#/definitions/busNumber"},
+					"description": "走者の席 → その席のヘッドホンに送るバス。席のタブレット (personal-mix) から送りの音量を変える"
+				},
+				"commentatorBuses": {
+					"type": "array",
+					"items": {"$ref": "#/definitions/busNumber"},
+					"description": "解説の席 → その席のヘッドホンに送るバス"
 				}
 			},
 			"required": ["runners", "commentators", "games"]

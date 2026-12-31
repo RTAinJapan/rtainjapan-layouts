@@ -1,0 +1,28 @@
+{
+	"$schema": "http://json-schema.org/draft-04/schema",
+
+	"type": "object",
+	"description": "席ごとの個別ミックスの現在値。バス番号 (`1`〜`16`) → ストリップ (`ch/1` `aux/1`) → そのバスへの送り。WING から読み取った値で、まだ読めていない送りは含めない",
+	"additionalProperties": {
+		"type": "object",
+		"additionalProperties": {"$ref": "#/definitions/send"}
+	},
+	"definitions": {
+		"send": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"db": {
+					"type": "number",
+					"description": "送りのレベル (dB)。-144 は最下 (-oo)"
+				},
+				"on": {
+					"type": "boolean",
+					"description": "送りの ON/OFF"
+				}
+			},
+			"required": ["db", "on"]
+		}
+	},
+	"default": {}
+}

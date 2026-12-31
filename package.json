@@ -230,6 +230,11 @@
 				"width": 1920,
 				"height": 1080,
 				"singleInstance": true
+			},
+			{
+				"file": "personal-mix.html",
+				"width": 1280,
+				"height": 800
 			}
 		],
 		"assetCategories": [

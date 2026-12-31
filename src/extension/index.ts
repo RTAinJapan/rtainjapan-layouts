@@ -11,6 +11,7 @@ import {music} from "./music";
 import {wing} from "./wing";
 import {sceneSwitch} from "./scene-switch";
 import {wingNames} from "./wing-names";
+import {wingPersonalMix} from "./wing-personal-mix";
 
 export default (nodecg: NodeCG) => {
 	checklist(nodecg);
@@ -24,6 +25,7 @@ export default (nodecg: NodeCG) => {
 	tracker(nodecg);
 	wing(nodecg);
 	wingNames(nodecg);
+	wingPersonalMix(nodecg);
 	sceneSwitch(nodecg, obs);
 
 	const cameraStateRep = nodecg.Replicant("camera-state");

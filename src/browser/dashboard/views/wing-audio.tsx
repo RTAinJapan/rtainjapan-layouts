@@ -13,7 +13,7 @@ import {parseStrip, stripId} from "../../../extension/lib/strip";
 
 // このパネルは「イベント開始前に1回だけ設定して放置」する内容に限定する。
 //   - WING 接続情報 (IP / ポート / 閾値 / 配信 Main bus)
-//   - 卓 (A/B) プリセットのデフォルト ch
+//   - 卓 (A/B) プリセットのデフォルト ch と、各席のヘッドホンに送るバス
 //   - シーン切替に連動して動かすフェーダー (配信担当ダッシュボードのシーン切替から使う)
 // 各 run の卓選択・走者/解説 ch 入力は配信担当ダッシュボード (tech) の
 // 「編集：現在/次のゲーム」モーダル側で行う (schedule/edit.tsx)。
@@ -31,7 +31,7 @@ const labelStyle: React.CSSProperties = {
 	marginBottom: 2,
 };
 
-const fmtCsv = (arr?: string[]) => (arr ?? []).join(", ");
+const fmtCsv = (arr?: Array<string | number>) => (arr ?? []).join(", ");
 
 // 卓プリセットの 1 欄を解釈する。`ch/1, aux/2` のようにカンマ区切りで書く。
 // 数字だけなら ch とみなす (`1` → `ch/1`)。解釈できなかったものは bad に入れる
@@ -48,7 +48,28 @@ const parseStripList = (csv: string): {value: string[]; bad: string[]} => {
 	return {value, bad};
 };
 
-type DeckText = {runners: string; commentators: string; games: string};
+// 席のヘッドホンに送るバスの欄を解釈する。`1, 2` のようにカンマ区切りで書く。
+// `bus/1` と書いてもよい
+const parseBusList = (csv: string): {value: number[]; bad: string[]} => {
+	const value: number[] = [];
+	const bad: string[] = [];
+	for (const token of csv.split(",")) {
+		const t = token.trim().toLowerCase();
+		if (t === "") continue;
+		const bus = Number(/^(?:bus\/)?(\d+)$/.exec(t)?.[1]);
+		if (bus >= 1 && bus <= 16) value.push(bus);
+		else bad.push(token.trim());
+	}
+	return {value, bad};
+};
+
+type DeckText = {
+	runners: string;
+	commentators: string;
+	games: string;
+	runnerBuses: string;
+	commentatorBuses: string;
+};
 type DecksText = {A: DeckText; B: DeckText};
 type DeckField = `deck.${keyof DecksText}.${keyof DeckText}`;
 
@@ -56,6 +77,8 @@ const deckRowLabels: Record<keyof DeckText, string> = {
 	runners: "走者",
 	commentators: "解説",
 	games: "ゲーム音",
+	runnerBuses: "走者バス",
+	commentatorBuses: "解説バス",
 };
 
 // 卓プリセットを解釈する。直せない入力があれば、どの欄が何で駄目かをすべて返す
@@ -77,10 +100,22 @@ const parseDecks = (
 			}
 			return value;
 		});
+		const buses = (kind: "runnerBuses" | "commentatorBuses") => {
+			const {value, bad} = parseBusList(text[d][kind]);
+			if (bad.length > 0) {
+				errors.push({
+					field: `deck.${d}.${kind}`,
+					message: `${d}卓プリセットの${deckRowLabels[kind]}: 「${bad.join("」「")}」は 1〜16 で入力してください`,
+				});
+			}
+			return value;
+		};
 		return {
 			runners: runners ?? [],
 			commentators: commentators ?? [],
 			games: games ?? [],
+			runnerBuses: buses("runnerBuses"),
+			commentatorBuses: buses("commentatorBuses"),
 		};
 	};
 	const value = {A: deck("A"), B: deck("B")};
@@ -88,17 +123,19 @@ const parseDecks = (
 	return {value, errors: []};
 };
 
+const deckToText = (
+	deck?: NonNullable<AudioConfig["decks"]>["A"],
+): DeckText => ({
+	runners: fmtCsv(deck?.runners),
+	commentators: fmtCsv(deck?.commentators),
+	games: fmtCsv(deck?.games),
+	runnerBuses: fmtCsv(deck?.runnerBuses),
+	commentatorBuses: fmtCsv(deck?.commentatorBuses),
+});
+
 const decksToText = (decks?: AudioConfig["decks"]): DecksText => ({
-	A: {
-		runners: fmtCsv(decks?.A?.runners),
-		commentators: fmtCsv(decks?.A?.commentators),
-		games: fmtCsv(decks?.A?.games),
-	},
-	B: {
-		runners: fmtCsv(decks?.B?.runners),
-		commentators: fmtCsv(decks?.B?.commentators),
-		games: fmtCsv(decks?.B?.games),
-	},
+	A: deckToText(decks?.A),
+	B: deckToText(decks?.B),
 });
 
 // シーン連動フェーダーの入力。数値も文字列のまま持ち、確定時に解釈する
@@ -470,14 +507,12 @@ const DeckTemplates = ({
 	invalid: ReadonlySet<string>;
 	onText: (d: "A" | "B", kind: keyof DeckText, value: string) => void;
 }) => {
-	const rows: Array<{
-		kind: keyof DeckText;
-		label: string;
-		placeholder: string;
-	}> = [
-		{kind: "runners", label: "走者", placeholder: "ch/1, ch/2, ..."},
-		{kind: "commentators", label: "解説", placeholder: "ch/5, ..."},
-		{kind: "games", label: "ゲーム音", placeholder: "ch/25, aux/1, ..."},
+	const rows: Array<{kind: keyof DeckText; placeholder: string}> = [
+		{kind: "runners", placeholder: "ch/1, ch/2, ..."},
+		{kind: "commentators", placeholder: "ch/5, ..."},
+		{kind: "games", placeholder: "ch/25, aux/1, ..."},
+		{kind: "runnerBuses", placeholder: "1, 2, ..."},
+		{kind: "commentatorBuses", placeholder: "5, ..."},
 	];
 
 	return (
@@ -487,7 +522,9 @@ const DeckTemplates = ({
 			</summary>
 			<div style={{marginTop: 8, fontSize: 12, opacity: 0.7}}>
 				WINGのストリップを ch/1 (ch 1〜40) や aux/1 (aux 1〜8)
-				のようにカンマ区切りで入力。数字だけなら ch
+				のようにカンマ区切りで入力。数字だけなら ch。
+				走者バス・解説バスは、席のヘッドホンに送るバス (1〜16)
+				を席の順に入力。席のタブレットから音量を変えるのに使う
 			</div>
 			{(["A", "B"] as const).map((d) => (
 				<div key={d} style={{marginTop: 6}}>
@@ -498,7 +535,7 @@ const DeckTemplates = ({
 						{rows.map((r) => (
 							<div key={r.kind} style={{display: "contents"}}>
 								<div style={{fontSize: 11, opacity: 0.6, alignSelf: "center"}}>
-									{r.label}
+									{deckRowLabels[r.kind]}
 								</div>
 								<input
 									type='text'

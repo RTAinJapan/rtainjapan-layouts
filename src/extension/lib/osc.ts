@@ -21,6 +21,13 @@ export const oscWriteFloat = (addr: string, value: number): Buffer => {
 	return Buffer.concat([oscString(addr), oscString(",f"), arg]);
 };
 
+// int 1 個を書き込む (ON/OFF など)
+export const oscWriteInt = (addr: string, value: number): Buffer => {
+	const arg = Buffer.alloc(4);
+	arg.writeInt32BE(value);
+	return Buffer.concat([oscString(addr), oscString(",i"), arg]);
+};
+
 export const parseOsc = (msg: Buffer): OscMessage | null => {
 	if (msg.length < 4 || msg[0] !== 0x2f /* '/' */) return null;
 	let i = 0;

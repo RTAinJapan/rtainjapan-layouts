@@ -1,4 +1,5 @@
 import {Tweets, Run, TweetsTemp} from "./replicants";
+import type {Seat} from "../extension/lib/personal-mix";
 
 export type MessageMap = {
 	showTweet: {
@@ -60,6 +61,10 @@ export type MessageMap = {
 			| "cameraB"
 			| "credit"
 			| "last";
+	};
+	// 席のヘッドホンに送る音を変える。db と on は変えるものだけを付ける
+	"personalMix:set": {
+		data: {seat: Seat; strip: string; db?: number; on?: boolean};
 	};
 	"donation:push": {
 		data: {

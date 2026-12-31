@@ -6,6 +6,7 @@
 //   - UDP (既定 2223) の OSC で /ch/N/$mute, $fdr, main/M/{on,lvl} の問い合わせに答える
 //   - OSC で /ch/N/fdr などに値を書くとフェーダーが動く (wing-fader.ts のフェード用)。
 //     aux / bus / main / mtx / dca のフェーダーとミュートも同じように読み書きできる
+//   - OSC で /ch/N/send/B/{on,lvl} と /aux/N/send/B/{on,lvl} (バスへの送り) を読み書きする
 //
 // 起動:
 //   npx tsx src/extension/debug/fake-wing.ts [options]
@@ -130,6 +131,22 @@ const strips = new Map<string, StripState>();
 for (const [kind, count] of Object.entries(STRIP_COUNTS)) {
 	for (let n = 1; n <= count; n++) {
 		strips.set(`${kind}/${n}`, {name: "", mute: 0, fdr: FADER_MIN_DB});
+	}
+}
+
+// バスへの送り。ch と aux だけが持つ。初期状態は実機の初期化直後と同じ OFF / -oo
+const SEND_COUNT = 16;
+type BusSend = {on: number; lvl: number};
+const sends = new Map<string, BusSend[]>();
+for (const [kind, count] of [
+	["ch", CHANNEL_COUNT],
+	["aux", STRIP_COUNTS.aux],
+] as const) {
+	for (let n = 1; n <= count; n++) {
+		sends.set(
+			`${kind}/${n}`,
+			Array.from({length: SEND_COUNT}, () => ({on: 0, lvl: FADER_MIN_DB})),
+		);
 	}
 }
 
@@ -516,6 +533,21 @@ const handleOsc = (m: OscIn): Buffer | null => {
 		return oscFaderReply(m.addr, s.fdr);
 	}
 
+	// /ch/N/send/B/on  /aux/N/send/B/lvl など、バスへの送り
+	const sendMatch = /^\/((?:ch|aux)\/\d+)\/send\/(\d+)\/(on|lvl)$/.exec(m.addr);
+	if (sendMatch) {
+		const send = sends.get(sendMatch[1] ?? "")?.[Number(sendMatch[2]) - 1];
+		if (!send) return null;
+		if (sendMatch[3] === "on") {
+			if (setValue !== undefined) send.on = setValue ? 1 : 0;
+			return oscSwitchReply(m.addr, send.on);
+		}
+		if (setValue !== undefined) {
+			send.lvl = clamp(setValue, FADER_MIN_DB, FADER_MAX_DB);
+		}
+		return oscFaderReply(m.addr, send.lvl);
+	}
+
 	// /ch/N/main/M/on  /ch/N/main/M/lvl
 	const mainMatch = /^\/ch\/(\d+)\/main\/(\d+)\/(on|lvl)$/.exec(m.addr);
 	if (mainMatch) {
@@ -602,6 +634,9 @@ const COMMAND_HELP = `Commands (<ch> は 1 / 1,3 / 1-4 / all):
   fdr <strip> <dB>              ch 以外のフェーダー。<strip> は bus/3 dca/1 のように書く
   main <ch> <1-4> on <on|off>   Main への送り ON/OFF
   main <ch> <1-4> lvl <dB>      Main への送りレベル
+  send <strips> <buses> <dB|on|off>
+                                バスへの送り。<strips> は 1-4 aux/1 のように、<buses> は 1,3 1-6 のように書く
+  sends <strip>                 バスへの送りの現在値を表示
   talk <ch> <onMs> <offMs> [dB] 喋る (既定 -20 dB) / 黙る を繰り返す
   stop <ch>                     talk を止めて無音にする
   wait <ms>                     (シナリオ用) 次の行まで待つ
@@ -797,6 +832,40 @@ const runCommand = (line: string): CommandResult => {
 				return fail("usage: main <ch> <1-4> on <on|off> | lvl <dB>");
 			}
 			return {ok: true};
+		}
+		case "send": {
+			const auxes = /^aux\/(.+)$/.exec(rest[0] ?? "");
+			const names = auxes
+				? parseChannels(auxes[1])?.map((n) => `aux/${n}`)
+				: chs()?.map((n) => `ch/${n}`);
+			const buses = parseChannels(rest[1]);
+			const on = /^(on|off)$/i.test(rest[2] ?? "")
+				? parseSwitch(rest[2])
+				: null;
+			const db = on === null ? parseDb(rest[2]) : null;
+			const list = names?.flatMap((name) =>
+				(buses ?? []).map((bus) => sends.get(name)?.[bus - 1]),
+			);
+			if (!list?.length || list.includes(undefined) || (on ?? db) === null) {
+				return fail("usage: send <strips> <buses 1-16> <dB|on|off>");
+			}
+			for (const send of list) {
+				if (!send) continue;
+				if (on !== null) send.on = on;
+				if (db !== null) send.lvl = clamp(db, FADER_MIN_DB, FADER_MAX_DB);
+			}
+			return {ok: true};
+		}
+		case "sends": {
+			const name = /^\d+$/.test(rest[0] ?? "") ? `ch/${rest[0]}` : rest[0];
+			const list = sends.get(name ?? "");
+			if (!list) return fail("usage: sends <strip>");
+			return {
+				ok: true,
+				message: `${name} ${list
+					.map((x, i) => `B${i + 1}:${x.on ? "on" : "off"}/${formatDb(x.lvl)}`)
+					.join(" ")}`,
+			};
 		}
 		case "talk": {
 			const list = chs();
