@@ -4,10 +4,6 @@
 	"additionalProperties": false,
 	"description": "スタジオ 1 つ分のゲーム画面の状態。replicant は config の studios ごとに `studio:<id>` という名前で作る。",
 	"properties": {
-		"layout": {
-			"type": "string",
-			"description": "game-scene のレイアウト名 (src/extension/lib/layouts.ts)"
-		},
 		"runPk": {
 			"type": ["number", "null"],
 			"description": "このスタジオのゲーム画面に出すゲームの pk。未選択なら null。内容は schedule と run-edits から引く"
@@ -16,7 +12,7 @@
 			"$ref": "#/definitions/audioAssignment"
 		}
 	},
-	"required": ["layout", "runPk", "audio"],
+	"required": ["runPk", "audio"],
 	"definitions": {
 		"stripOrNull": {
 			"type": ["string", "null"],
@@ -54,7 +50,6 @@
 		}
 	},
 	"default": {
-		"layout": "4x3-1",
 		"runPk": null,
 		"audio": {
 			"runners": [],

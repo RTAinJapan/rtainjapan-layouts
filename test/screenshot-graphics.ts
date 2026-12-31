@@ -27,13 +27,20 @@ import {
 	audioGlowState,
 	audioGlowLayouts,
 	sampleRun,
-	sampleStudio,
 } from "./fixtures/sample-data";
-import {LAYOUTS} from "../src/extension/lib/layouts";
 
 const BASE_URL = process.env["BASE_URL"] || "http://127.0.0.1:9090";
 const BUNDLE = "rtainjapan-layouts";
 const SCREENSHOT_DIR = path.join(__dirname, "screenshots");
+const GAME_SCENE_DIR = path.join(
+	__dirname,
+	"..",
+	"src/browser/graphics/views/game-scene",
+);
+const LAYOUTS = fs
+	.readdirSync(GAME_SCENE_DIR)
+	.filter((f) => f.endsWith(".tsx") && f !== "background.tsx")
+	.map((f) => path.basename(f, ".tsx"));
 
 const ensureDir = (p: string) => {
 	if (!fs.existsSync(p)) fs.mkdirSync(p, {recursive: true});
@@ -228,17 +235,15 @@ async function main() {
 
 	const failures: string[] = [];
 
-	// Set the game screen of studio A, open it and take a screenshot.
-	const shootGame = async (
-		studio: Partial<Record<keyof typeof sampleStudio, unknown>>,
-		outputPath: string,
-	) => {
-		// The page is still on a graphics URL here, so seed from it without
-		// going back to break.html (this runs for every game screen).
-		await seedReplicants(page, {"studio:A": {...sampleStudio, ...studio}});
-		const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/game.html?studio=A`;
-		await shootUrl(page, url, outputPath, 1920, 1030);
-	};
+	// Take a screenshot of the game screen of studio A.
+	const shootGame = (layout: string, outputPath: string) =>
+		shootUrl(
+			page,
+			`${BASE_URL}/bundles/${BUNDLE}/graphics/game.html?studio=A&layout=${layout}`,
+			outputPath,
+			1920,
+			1030,
+		);
 
 	// Graphics. For game.html, shoot every layout once per timer state
 	// (start / finished) so the regression covers both the pre-run and post-run
@@ -251,10 +256,10 @@ async function main() {
 			for (const state of gameSceneStates) {
 				await reseed(page, {timer: state.timer});
 				for (const layout of LAYOUTS) {
-					const name = `${base}-${layout}-${state.label}`;
+					const name = `${base}--layout-${layout}-${state.label}`;
 					try {
 						await shootGame(
-							{layout},
+							layout,
 							path.join(SCREENSHOT_DIR, "graphics", `${name}.png`),
 						);
 					} catch (e) {
@@ -263,7 +268,7 @@ async function main() {
 				}
 			}
 			// Reset so subsequent (non-game) shots start from a known baseline.
-			await reseed(page, {"studio:A": sampleStudio, timer: startTimer});
+			await reseed(page, {timer: startTimer});
 		} else {
 			const url = `${BASE_URL}/bundles/${BUNDLE}/graphics/${g.file}`;
 			const out = path.join(SCREENSHOT_DIR, "graphics", `${base}.png`);
@@ -321,7 +326,7 @@ async function main() {
 			`audio-glow-${layout}.png`,
 		);
 		try {
-			await shootGame({layout}, out);
+			await shootGame(layout, out);
 		} catch (e) {
 			failures.push(`variations/audio-glow/${layout}: ${(e as Error).message}`);
 		}
@@ -348,7 +353,7 @@ async function main() {
 				`game-${layout}-${variation.label}.png`,
 			);
 			try {
-				await shootGame({layout}, out);
+				await shootGame(layout, out);
 			} catch (e) {
 				failures.push(
 					`variations/${layout}/${variation.label}: ${(e as Error).message}`,

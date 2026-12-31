@@ -29,7 +29,7 @@ The NodeCG image is built from `docker/nodecg/Dockerfile` (NodeCG v2 on Node.js 
 
 ## Studios
 
-Game screens are managed per studio. List the studios in `studios` of cfg/rtainjapan-layouts.json and open `game.html?studio=<id>` for each of them. See [docs/studio.md](docs/studio.md) for details.
+Game screens are managed per studio. List the studios in `studios` of cfg/rtainjapan-layouts.json and open `game.html?studio=<id>&layout=<layout>` for each of them. See [docs/studio.md](docs/studio.md) for details.
 
 ## Credits
 

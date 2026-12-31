@@ -30,10 +30,6 @@ export type MessageMap = {
 	resetTimer: {};
 	// スタジオのゲーム画面
 	"studio:loadRun": {data: {studio: string; runPk: number}; error: string};
-	"studio:setLayout": {
-		data: {studio: string; layout: string};
-		error: string;
-	};
 	"studio:setAudio": {
 		data: {studio: string; audio: Studio["audio"]};
 		error: string;

@@ -57,9 +57,6 @@ export const useStudioRun = () => {
 	return useRuns()?.find(({pk}) => pk === runPk);
 };
 
-export const useStudioLayout = () =>
-	useReplicantField(`studio:${useStudioId()}`, "layout");
-
 export const useStudioAudio = () =>
 	useReplicantField(`studio:${useStudioId()}`, "audio");
 

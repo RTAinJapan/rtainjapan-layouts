@@ -1,15 +1,8 @@
 import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
 import {styled} from "@mui/material/styles";
 import {FC} from "react";
-import {LAYOUTS} from "../../../../extension/lib/layouts";
 import {Run} from "../../../../nodecg/replicants";
-import {
-	useStudioAudio,
-	useStudioId,
-	useStudioLayout,
-	useStudioRun,
-} from "../../../studio";
+import {useStudioAudio, useStudioId, useStudioRun} from "../../../studio";
 import {useProgress, useRuns} from "../../../runs";
 import {useReplicant} from "../../../use-replicant";
 import {RunForm} from "./run-form";
@@ -26,25 +19,24 @@ const Selection = styled("div")({
 	paddingBottom: "16px",
 	borderBottom: "1px solid #bdbdbd",
 	display: "grid",
-	gridTemplateColumns: "160px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr)",
+	gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr)",
 	gridGap: "12px",
 	alignItems: "center",
 });
 
-/** スタジオのゲーム画面に出すレイアウトとゲームを選ぶ欄 */
+/** スタジオのゲーム画面に出すゲームを選び、内容を確認・編集する欄 */
 export const StudioRun: FC<{
 	editing: boolean;
 	onEditingChange(editing: boolean): void;
 }> = ({editing, onEditingChange}) => {
 	const studio = useStudioId();
 	const run = useStudioRun();
-	const layout = useStudioLayout();
 	const audio = useStudioAudio();
 	const runs = useRuns();
 	const edits = useReplicant("run-edits");
 	const {currentRun, nextRun} = useProgress();
 
-	if (!runs || !edits || !audio || layout === null) {
+	if (!runs || !edits || !audio) {
 		return null;
 	}
 
@@ -103,25 +95,6 @@ export const StudioRun: FC<{
 	return (
 		<Container>
 			<Selection>
-				<TextField
-					select
-					size='small'
-					label='レイアウト'
-					value={layout}
-					slotProps={{select: {native: true}}}
-					onChange={(e) => {
-						nodecg.sendMessage("studio:setLayout", {
-							studio,
-							layout: e.target.value,
-						});
-					}}
-				>
-					{LAYOUTS.map((name) => (
-						<option key={name} value={name}>
-							{name}
-						</option>
-					))}
-				</TextField>
 				{loadButton("現在のゲームを読み込む", currentRun)}
 				{loadButton("次のゲームを読み込む", nextRun)}
 				<Typeahead

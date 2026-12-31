@@ -187,9 +187,9 @@ export const finishedTimer = {
 	},
 };
 
-// ゲーム画面を撮るときの timer 状態セット。screenshot-graphics.ts は
+// game.html?studio=A&layout=X を撮るときの timer 状態セット。screenshot-graphics.ts は
 // game-scene の全 layout についてこの2状態を撮影し、graphics/ 直下に
-//   game-<layout>-<label>.png
+//   game--layout-<layout>-<label>.png
 // として出力する。
 export const gameSceneStates: Array<{
 	label: string;
@@ -217,9 +217,7 @@ const sampleNextRun = {
 	twitchGameId: "0",
 };
 
-// スタジオのゲーム画面。撮影では layout を差し替えて使う
-export const sampleStudio = {
-	layout: "16x9-1",
+const sampleStudio = {
 	runPk: sampleRun.pk,
 	audio: {runners: [], commentators: [], games: []},
 };
@@ -230,11 +228,7 @@ const now = Date.now();
 export const fixtures: Record<string, unknown> = {
 	"studio:A": sampleStudio,
 	// 別のスタジオで次のゲームを準備している状態
-	"studio:B": {
-		...sampleStudio,
-		layout: "4x3-1",
-		runPk: sampleNextRun.pk,
-	},
+	"studio:B": {...sampleStudio, runPk: sampleNextRun.pk},
 	progress: {currentRunPk: sampleRun.pk, ending: false},
 	"run-edits": {},
 	"checklist-progress": {},

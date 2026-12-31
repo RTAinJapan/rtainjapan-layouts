@@ -1,6 +1,5 @@
 import path from "path";
 import {presetAudio} from "./lib/audio-preset";
-import {LAYOUTS} from "./lib/layouts";
 import {listenWithError} from "./lib/listen";
 import {getStudios} from "./lib/studios";
 import type {NodeCG} from "./nodecg";
@@ -20,7 +19,8 @@ export const declareStudios = (nodecg: NodeCG) =>
 export type Studios = ReturnType<typeof declareStudios>;
 
 /**
- * スタジオのゲーム画面の中身 (レイアウト・出すゲーム・マイク割り当て) を操作する。
+ * スタジオのゲーム画面の中身 (出すゲーム・マイク割り当て) を操作する。
+ * レイアウトは OBS のシーンごとに決まるので、ここでは持たず game.html の URL で指定する。
  * ゲームの情報は全体で共通なので、ここでは pk だけを持つ (runs.ts)。
  * タイマーは全スタジオ共通で、timekeeping.ts が扱う。
  *
@@ -46,13 +46,6 @@ export const studio = (nodecg: NodeCG, studios: Studios, {getRun}: Runs) => {
 		}
 		value.runPk = run.pk;
 		value.audio = presetAudio(configRep.value?.decks?.[id], run);
-	});
-
-	listenWithError(nodecg, "studio:setLayout", ({studio: id, layout}) => {
-		if (!LAYOUTS.includes(layout)) {
-			throw new Error(`Unknown layout: ${layout}`);
-		}
-		getValue(id).layout = layout;
 	});
 
 	listenWithError(nodecg, "studio:setAudio", ({studio: id, audio}) => {
