@@ -1,4 +1,5 @@
 import {
+	crowdStrips,
 	isSeat,
 	micOfSeat,
 	runOfDeck,
@@ -9,13 +10,13 @@ import type {AudioAssignment} from "../../../../nodecg/generated/audio-assignmen
 import type {AudioConfig} from "../../../../nodecg/generated/audio-config";
 import type {Run} from "../../../../nodecg/replicants";
 
-export type SourceKind = "runner" | "commentator" | "game";
+export type SourceKind = "runner" | "commentator" | "game" | "crowd";
 export type Source = {
 	kind: SourceKind;
 	index: number;
 	name: string;
-	// 割り当てられていなければ null
-	strip: string | null;
+	// 会場の拍手だけは L と R の 2 つ。割り当てられていなければ空
+	strips: string[];
 };
 
 export type DeckState = {
@@ -24,9 +25,12 @@ export type DeckState = {
 	sources: Source[];
 };
 
+const toList = (strip: string | null | undefined) => (strip ? [strip] : []);
+
 /** その卓で準備・プレイしているゲームと、聞ける音の一覧。なければ null */
 export const deckStateOf = (
 	deck: Deck,
+	config: AudioConfig | null,
 	assignment: AudioAssignment | null,
 	currentRun: Run | null,
 	nextRun: Run | null,
@@ -35,12 +39,13 @@ export const deckStateOf = (
 	const slot = which && assignment?.[which];
 	const run = which === "current" ? currentRun : nextRun;
 	if (!which || !slot || !run) return null;
+	const crowd = crowdStrips(config);
 	const sources: Source[] = [
 		...run.runners.map((runner, index) => ({
 			kind: "runner" as const,
 			index,
 			name: runner.name,
-			strip: slot.runners[index] ?? null,
+			strips: toList(slot.runners[index]),
 		})),
 		...run.commentators.flatMap((commentator, index) =>
 			commentator?.name
@@ -49,7 +54,7 @@ export const deckStateOf = (
 							kind: "commentator" as const,
 							index,
 							name: commentator.name,
-							strip: slot.commentators[index] ?? null,
+							strips: toList(slot.commentators[index]),
 						},
 					]
 				: [],
@@ -58,8 +63,11 @@ export const deckStateOf = (
 			kind: "game" as const,
 			index,
 			name: runner.name,
-			strip: slot.games[index] ?? null,
+			strips: toList(slot.games[index]),
 		})),
+		...(crowd.length > 0
+			? [{kind: "crowd" as const, index: 0, name: "会場の拍手", strips: crowd}]
+			: []),
 	];
 	return {which, run, sources};
 };
@@ -76,7 +84,13 @@ export const personAtSeat = (
 ): Source | null => {
 	const mic = micOfSeat(config, seat);
 	if (mic === null) return null;
-	return sources.find((s) => s.kind !== "game" && s.strip === mic) ?? null;
+	return (
+		sources.find(
+			(s) =>
+				(s.kind === "runner" || s.kind === "commentator") &&
+				s.strips.includes(mic),
+		) ?? null
+	);
 };
 
 export const seatLabel = ({index}: Seat) => `ヘッドセット${index + 1}`;

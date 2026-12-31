@@ -60,6 +60,12 @@
 				"B": {"$ref": "#/definitions/deckTemplate"}
 			}
 		},
+		"crowdStrips": {
+			"type": "array",
+			"items": {"$ref": "#/definitions/assignStrip"},
+			"maxItems": 2,
+			"description": "会場の拍手のストリップ (L, R)。両卓で共通。席のタブレットでは 1 本のフェーダーでまとめて動かす"
+		},
 		"personalMixInit": {
 			"type": "object",
 			"additionalProperties": false,

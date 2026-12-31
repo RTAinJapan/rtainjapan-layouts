@@ -14,4 +14,5 @@ export const palette = {
 	runner: "#90caf9",
 	commentator: "#a5d6a7",
 	game: "#ffcc80",
+	crowd: "#ce93d8",
 };

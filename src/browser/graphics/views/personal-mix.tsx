@@ -100,12 +100,21 @@ const Warning = styled.div({
 	fontWeight: 600,
 });
 
+// 読み上げ用に名前のあとに付ける
+const KIND_SUFFIX: Record<SourceKind, string> = {
+	runner: "の声",
+	commentator: "の声",
+	game: "のゲーム音",
+	crowd: "",
+};
+
 const WHICH_LABEL = {current: "現在のゲーム", next: "次のゲーム"};
 
 const GROUPS: Array<{kind: SourceKind; label: string; color: string}> = [
 	{kind: "runner", label: "走者の声", color: palette.runner},
 	{kind: "commentator", label: "解説の声", color: palette.commentator},
 	{kind: "game", label: "ゲーム音", color: palette.game},
+	{kind: "crowd", label: "会場", color: palette.crowd},
 ];
 
 // nodecg のサーバーとつながっているか
@@ -219,6 +228,24 @@ const SeatPicker = ({
 	</>
 );
 
+type Send = {db: number; on: boolean};
+
+/**
+ * フェーダーに出す値。L と R があれば、大きいほうのレベルを出し、どちらかが ON なら ON とする
+ * (音が出ているのに消音中と出さないため)。まだ読めていない送りがあれば null
+ */
+const sendOf = (
+	strips: string[],
+	sends: Record<string, Send> | undefined,
+): Send | null => {
+	const found = strips.flatMap((strip) => sends?.[strip] ?? []);
+	if (found.length === 0 || found.length < strips.length) return null;
+	return {
+		db: Math.max(...found.map((s) => s.db)),
+		on: found.some((s) => s.on),
+	};
+};
+
 const Strip = ({
 	seat,
 	source,
@@ -231,21 +258,22 @@ const Strip = ({
 	source: Source;
 	color: string;
 	isSelf: boolean;
-	send: {db: number; on: boolean} | null;
+	send: Send | null;
 	disabled: boolean;
 }) => {
-	const {strip} = source;
+	const {strips} = source;
 	const set = (patch: {db?: number; on?: boolean}) => {
-		if (strip === null) return;
-		void nodecg.sendMessage("personalMix:set", {seat, strip, ...patch});
+		for (const strip of strips) {
+			void nodecg.sendMessage("personalMix:set", {seat, strip, ...patch});
+		}
 	};
 	const muted = send !== null && !send.on;
-	const kindLabel = source.kind === "game" ? "のゲーム音" : "の声";
+	const kindLabel = KIND_SUFFIX[source.kind];
 	return (
 		<div
 			style={{
 				flex: "1 1 0",
-				minWidth: 76,
+				minWidth: 64,
 				maxWidth: 160,
 				display: "flex",
 				flexDirection: "column",
@@ -283,9 +311,9 @@ const Strip = ({
 				>
 					{source.name}
 				</div>
-				{(isSelf || strip === null) && (
+				{(isSelf || strips.length === 0) && (
 					<div style={{fontSize: 15, color, marginTop: 2}}>
-						{strip === null ? "未割り当て" : "自分"}
+						{strips.length === 0 ? "未割り当て" : "自分"}
 					</div>
 				)}
 			</div>
@@ -404,12 +432,12 @@ const Mixer = ({
 								{sources.map((source) => (
 									<Strip
 										// 音の割り当てが変わったら、動かしている途中の操作を引き継がない
-										key={`${state.run.pk}-${source.index}-${source.strip}`}
+										key={`${state.run.pk}-${source.index}-${source.strips.join()}`}
 										seat={seat}
 										source={source}
 										color={color}
 										isSelf={source === self}
-										send={(source.strip && mix?.[bus]?.[source.strip]) || null}
+										send={sendOf(source.strips, mix?.[bus])}
 										disabled={!serverConnected || !wingConnected}
 									/>
 								))}
@@ -472,7 +500,7 @@ const App = () => {
 	}
 
 	const stateOf = (deck: Deck) =>
-		deckStateOf(deck, assignment, currentRun, nextRun);
+		deckStateOf(deck, config, assignment, currentRun, nextRun);
 
 	return (
 		<Page>

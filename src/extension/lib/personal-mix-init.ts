@@ -7,7 +7,13 @@ import type {AudioAssignment} from "../../nodecg/generated/audio-assignment";
 import type {AudioConfig} from "../../nodecg/generated/audio-config";
 import type {Run} from "../../nodecg/replicants";
 import {groupOfChannel} from "./channel-group";
-import {DECKS, busOfSeat, micOfSeat, seatsOfDeck} from "./personal-mix";
+import {
+	DECKS,
+	busOfSeat,
+	crowdStrips,
+	micOfSeat,
+	seatsOfDeck,
+} from "./personal-mix";
 
 export type InitLevels = {selfDb: number; othersDb: number; gameDb: number};
 
@@ -57,6 +63,7 @@ const isStrip = (strip: string | null | undefined): strip is string =>
  *   ほかの走者のゲーム音は、消音を解除すればすぐ聞けるよう、同じレベルにして OFF にする
  * - このゲームで使わない声・ゲーム音のチャンネルは OFF にする。前のゲームの設定が
  *   残っていると、席のタブレットに出ない音が聞こえてしまうため
+ * - 会場の拍手には触らない
  * - 名前から声・ゲーム音と分からないチャンネル (BGM やトークバックなど) には触らない
  * - 手持ちマイクの人は音を聞けないので、その人の分は設定しない
  */
@@ -98,7 +105,11 @@ export const planPersonalMixInit = ({
 	const games = run.runners.map((_, index) => slot?.games[index] ?? null);
 
 	const voiceStrips = people.map((p) => p.mic).filter(isStrip);
-	const used = new Set([...voiceStrips, ...games.filter(isStrip)]);
+	const used = new Set([
+		...voiceStrips,
+		...games.filter(isStrip),
+		...crowdStrips(config),
+	]);
 	const known = [
 		...DECKS.flatMap((d) => {
 			const preset = config?.decks?.[d];

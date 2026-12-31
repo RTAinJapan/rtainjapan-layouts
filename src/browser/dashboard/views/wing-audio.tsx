@@ -18,6 +18,7 @@ import {parseStrip, stripId} from "../../../extension/lib/strip";
 // このパネルは「イベント開始前に1回だけ設定して放置」する内容に限定する。
 //   - WING 接続情報 (IP / ポート / 閾値 / 配信 Main bus)
 //   - 卓 (A/B) プリセットのデフォルト ch と、各席のヘッドセットに送るバス
+//   - 会場の拍手 (両卓共通) のストリップ
 //   - 個別ミックスのフェーダーを初期化するときの音量
 //   - シーン切替に連動して動かすフェーダー (配信担当ダッシュボードのシーン切替から使う)
 // 各 run の卓選択・走者/解説 ch 入力は配信担当ダッシュボード (tech) の
@@ -135,6 +136,30 @@ const decksToText = (decks?: AudioConfig["decks"]): DecksText => ({
 	A: deckToText(decks?.A),
 	B: deckToText(decks?.B),
 });
+
+// 会場の拍手の欄を解釈する。L と R の 2 つまで
+const parseCrowd = (
+	text: string,
+):
+	| {value: NonNullable<AudioConfig["crowdStrips"]>; errors: []}
+	| {value: null; errors: Array<{field: string; message: string}>} => {
+	const {value, bad} = parseStripList(text);
+	const [left, right] = value;
+	const problem =
+		bad.length > 0
+			? `「${bad.join("」「")}」は ch/1〜ch/40 か aux/1〜aux/8 で入力してください`
+			: value.length > 2
+				? "L と R の 2 つまでで入力してください"
+				: null;
+	if (problem) {
+		return {
+			value: null,
+			errors: [{field: "crowd", message: `会場の拍手: ${problem}`}],
+		};
+	}
+	if (left === undefined) return {value: [], errors: []};
+	return {value: right === undefined ? [left] : [left, right], errors: []};
+};
 
 // 個別ミックスを初期化するときの音量の入力
 type MixInitText = Record<keyof InitLevels, string>;
@@ -800,6 +825,7 @@ const App = () => {
 	const [draft, setDraft] = useState<AudioConfig>({});
 	const [decksText, setDecksText] = useState<DecksText>(decksToText());
 	const [fadeText, setFadeText] = useState<FadeText>(fadeToText());
+	const [crowdText, setCrowdText] = useState("");
 	const [mixInitText, setMixInitText] = useState<MixInitText>(mixInitToText());
 	// 確定に失敗したら、直るまで入力のエラーを出し続ける
 	const [showErrors, setShowErrors] = useState(false);
@@ -807,9 +833,11 @@ const App = () => {
 	const deckErrors = edit && showErrors ? parseDecks(decksText).errors : [];
 	const mixInitErrors =
 		edit && showErrors ? parseMixInit(mixInitText).errors : [];
+	const crowdErrors = edit && showErrors ? parseCrowd(crowdText).errors : [];
 	const inputErrors: Array<{field: string; message: string}> = [
 		...fadeErrors,
 		...deckErrors,
+		...crowdErrors,
 		...mixInitErrors,
 	];
 
@@ -821,6 +849,7 @@ const App = () => {
 			setDecksText(decksToText(config?.decks));
 			setFadeText(fadeToText(config?.sceneFade));
 			setMixInitText(mixInitToText(config));
+			setCrowdText(fmtCsv(config?.crowdStrips));
 		}
 	}, [config, edit]);
 
@@ -832,7 +861,8 @@ const App = () => {
 		const {value: sceneFade} = parseFade(fadeText);
 		const {value: decks} = parseDecks(decksText);
 		const {value: personalMixInit} = parseMixInit(mixInitText);
-		if (!sceneFade || !decks || !personalMixInit) {
+		const {value: crowdStrips} = parseCrowd(crowdText);
+		if (!sceneFade || !decks || !crowdStrips || !personalMixInit) {
 			setShowErrors(true);
 			return;
 		}
@@ -850,6 +880,7 @@ const App = () => {
 			holdMs: draft.holdMs ?? 300,
 			mainSendThresholdDb: draft.mainSendThresholdDb ?? -60,
 			decks,
+			crowdStrips,
 			personalMixInit,
 			sceneFade,
 		};
@@ -863,6 +894,7 @@ const App = () => {
 		setDecksText(decksToText(config?.decks));
 		setFadeText(fadeToText(config?.sceneFade));
 		setMixInitText(mixInitToText(config));
+		setCrowdText(fmtCsv(config?.crowdStrips));
 		setShowErrors(false);
 		setEdit(false);
 	};
@@ -921,6 +953,21 @@ const App = () => {
 				invalid={new Set(deckErrors.map((e) => e.field))}
 				onText={setText}
 			/>
+			<div style={{marginTop: 12}}>
+				<label style={labelStyle} htmlFor='crowd-strips'>
+					会場の拍手 (L, R・両卓共通)
+				</label>
+				<input
+					id='crowd-strips'
+					type='text'
+					value={edit ? crowdText : fmtCsv(config?.crowdStrips)}
+					disabled={!edit}
+					placeholder='ch/10, ch/11'
+					aria-invalid={crowdErrors.length > 0}
+					style={inputStyle(crowdErrors.length > 0)}
+					onChange={(e) => setCrowdText(e.currentTarget.value)}
+				/>
+			</div>
 			<MixInitSettings
 				text={edit ? mixInitText : mixInitToText(config)}
 				edit={edit}

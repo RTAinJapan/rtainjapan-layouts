@@ -19,14 +19,14 @@ import {parseStrip, stripId} from "./lib/strip";
  *
  * - 動かすのは、各ストリップから席のバスへの送り (`/<ストリップ>/send/<バス>/{lvl,on}`) だけ。
  *   ストリップ自身のフェーダー (`fdr`) には触らないので、配信の音量は変わらない
- * - 変えられるのは、その卓のゲームに割り当てられているストリップだけ
+ * - 変えられるのは、その卓のゲームに割り当てられているストリップと、会場の拍手だけ
  * - 送りの現在値を約 1 秒ごとに読み、`personal-mix` replicant に入れる。配信卓側で
  *   動かした分もタブレットに反映される。OSC のイベント購読は使わない (wing.ts と同じ理由)
  * - 配信担当ダッシュボードの「フェーダー初期化」で、送りを規定の状態に戻す
  */
 
 const POLL_INTERVAL_MS = 1000;
-// 問い合わせは最大で 160 件 (10 ストリップ × 4 席 × 2 卓 × lvl/on) になる。
+// 問い合わせは最大で 192 件 (12 ストリップ × 4 席 × 2 卓 × lvl/on) になる。
 // 一度に送ると取りこぼしやすいので、少しずつ送る
 const POLL_CHUNK = 8;
 const POLL_CHUNK_INTERVAL_MS = 20;
@@ -69,7 +69,7 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 	const targets = (): Map<number, Set<string>> => {
 		const result = new Map<number, Set<string>>();
 		for (const deck of DECKS) {
-			const strips = stripsOfDeck(assignmentRep.value, deck);
+			const strips = stripsOfDeck(configRep.value, assignmentRep.value, deck);
 			const preset = configRep.value?.decks?.[deck];
 			for (const bus of preset?.headsetBuses ?? []) {
 				const set = result.get(bus) ?? new Set();
@@ -293,7 +293,9 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 		// 卓が切り替わった直後に、切り替わる前の画面から届くことがある
 		if (
 			bus === null ||
-			!stripsOfDeck(assignmentRep.value, seat.deck).includes(strip) ||
+			!stripsOfDeck(configRep.value, assignmentRep.value, seat.deck).includes(
+				strip,
+			) ||
 			!statusRep.value?.connected
 		) {
 			log.debug(`ignored: ${JSON.stringify({seat, strip, db, on})}`);

@@ -59,14 +59,27 @@ export const runOfDeck = (
 	return null;
 };
 
-/** その卓のゲームに割り当てられているストリップ (重複なし) */
+/** 会場の拍手 (L, R)。両卓で共通 */
+export const crowdStrips = (config: AudioConfig | null | undefined): string[] =>
+	config?.crowdStrips ?? [];
+
+/**
+ * その卓の席で音量を変えられるストリップ (重複なし)。
+ * ゲームに割り当てられているものと、会場の拍手。ゲームがなければ空
+ */
 export const stripsOfDeck = (
+	config: AudioConfig | null | undefined,
 	assignment: AudioAssignment | null | undefined,
 	deck: Deck,
 ): string[] => {
 	const which = runOfDeck(assignment, deck);
 	const slot = which && assignment?.[which];
 	if (!slot) return [];
-	const strips = [...slot.runners, ...slot.commentators, ...slot.games];
+	const strips = [
+		...slot.runners,
+		...slot.commentators,
+		...slot.games,
+		...crowdStrips(config),
+	];
 	return [...new Set(strips.filter((s): s is string => s !== null))];
 };

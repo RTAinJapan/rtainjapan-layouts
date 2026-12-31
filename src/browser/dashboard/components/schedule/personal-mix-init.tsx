@@ -121,6 +121,9 @@ export const PersonalMixInitButton: FC<{
 									<div style={{opacity: 0.7}}>
 										自分の声 {levels.selfDb} dB / ほかの人の声 {levels.othersDb}{" "}
 										dB / ゲーム音 {levels.gameDb} dB
+										{(config?.crowdStrips?.length ?? 0) > 0 && (
+											<div>会場の拍手の音量は変わりません</div>
+										)}
 									</div>
 								</div>
 							)}
