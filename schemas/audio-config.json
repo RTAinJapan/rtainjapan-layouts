@@ -60,6 +60,24 @@
 				"B": {"$ref": "#/definitions/deckTemplate"}
 			}
 		},
+		"crowdStrips": {
+			"type": "array",
+			"items": {"$ref": "#/definitions/assignStrip"},
+			"maxItems": 2,
+			"description": "会場の拍手のストリップ (L, R)。両卓で共通。席のタブレットでは 1 本のフェーダーでまとめて動かす"
+		},
+		"personalMixInit": {
+			"type": "object",
+			"additionalProperties": false,
+			"description": "個別ミックスのフェーダーを初期化するときの、席のヘッドセットへの送りのレベル (dB)",
+			"properties": {
+				"selfDb": {"$ref": "#/definitions/sendLevel"},
+				"othersDb": {"$ref": "#/definitions/sendLevel"},
+				"gameDb": {"$ref": "#/definitions/sendLevel"},
+				"crowdDb": {"$ref": "#/definitions/sendLevel"}
+			},
+			"required": ["selfDb", "othersDb", "gameDb"]
+		},
 		"sceneFade": {
 			"type": "object",
 			"additionalProperties": false,
@@ -98,6 +116,7 @@
 		}
 	},
 	"definitions": {
+		"sendLevel": {"type": "number", "minimum": -144, "maximum": 10},
 		"fadeCurve": {
 			"type": "string",
 			"enum": ["linear", "easeIn", "easeOut", "easeInOut"],
@@ -129,6 +148,12 @@
 			"pattern": "^(ch|aux)/[1-9][0-9]?$",
 			"description": "走者・解説に割り当てる WING のストリップ。`ch/25` (チャンネル 1..40) か `aux/1` (aux 1..8)"
 		},
+		"busNumber": {
+			"type": "integer",
+			"minimum": 1,
+			"maximum": 16,
+			"description": "WING のバス (1..16)"
+		},
 		"deckTemplate": {
 			"type": "object",
 			"additionalProperties": false,
@@ -147,6 +172,11 @@
 					"type": "array",
 					"items": {"$ref": "#/definitions/assignStrip"},
 					"description": "runner index → ゲーム音のストリップ"
+				},
+				"headsetBuses": {
+					"type": "array",
+					"items": {"$ref": "#/definitions/busNumber"},
+					"description": "ヘッドセットに送るバス。runners のマイクと同じ、ヘッドセットの順に並べる。席のタブレット (personal-mix) から送りの音量を変える"
 				}
 			},
 			"required": ["runners", "commentators", "games"]

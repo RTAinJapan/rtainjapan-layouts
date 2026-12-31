@@ -303,6 +303,37 @@ export const fixtures: Record<string, unknown> = {
 	],
 	// 楽曲の送信元と同じ「アーティスト\n曲名」(\n はバックスラッシュと n の 2 文字) の形式
 	"playing-music": "Sample Artist\\nSample BGM",
+	// personal-mix.html に出すための、卓の割り当てとヘッドセットのバス
+	"audio-assignment": {
+		current: {
+			deck: "A",
+			runners: ["ch/1", "ch/2", "ch/3", "ch/4"],
+			commentators: ["ch/5", "ch/6"],
+			games: ["ch/25", "ch/26", "ch/27", "ch/28"],
+		},
+		next: {
+			deck: "B",
+			runners: ["ch/13"],
+			commentators: ["ch/17", "ch/18"],
+			games: ["ch/29"],
+		},
+	},
+	"audio-config": {
+		decks: {
+			A: {
+				runners: ["ch/1", "ch/2", "ch/3", "ch/4"],
+				commentators: ["ch/5", "ch/6"],
+				games: ["ch/25", "ch/26", "ch/27", "ch/28"],
+				headsetBuses: [1, 2, 3, 4],
+			},
+			B: {
+				runners: ["ch/13", "ch/14", "ch/15", "ch/16"],
+				commentators: ["ch/17", "ch/18"],
+				games: ["ch/29", "ch/30", "ch/31", "ch/32"],
+				headsetBuses: [5, 6, 7, 8],
+			},
+		},
+	},
 	"flash-warning": false,
 	"video-control": null,
 	"obs-status": {
@@ -367,4 +398,5 @@ export const graphics: Array<{
 	{file: "camera.html", width: 1920, height: 1080},
 	{file: "credit.html", width: 1920, height: 1030},
 	{file: "interval-video.html", width: 1920, height: 1080},
+	{file: "personal-mix.html", width: 1280, height: 800},
 ];

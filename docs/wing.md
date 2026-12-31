@@ -2,7 +2,7 @@
 
 BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィクスの nameplate を光らせる機能のまとめ。
 
-シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md) を参照。
+シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md) を、席のタブレットからヘッドセットの音量を変える機能は [personal-mix.md](./personal-mix.md) を参照。
 
 ## 何をしているか
 
@@ -28,13 +28,13 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 ## Replicant
 
-| 名前                  | 永続           | 内容                                                                                                                                                                                                           |
-| --------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `audio-config`        | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、卓プリセット `decks.A/B` |
-| `audio-assignment`    | ○              | `current` / `next` それぞれ `{deck, runners[], commentators[], games[]}`。値は `ch/25` `aux/1` のようなストリップ、`null` = 未割当。index は run の runner / commentator の index に対応                       |
-| `audio-active`        | 起動時リセット | `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                   |
-| `audio-status`        | 起動時リセット | `{state, address, lastReceivedAt, connected, micCount}`。下記「接続とマイクの状態」を参照                                                                                                                      |
-| `audio-channel-names` | ○              | ストリップ (`ch/1`〜`ch/40`、`aux/1`〜`aux/8`) → 卓に表示されている名前。名前のないストリップは含めない。WING から 10 秒ごとに読み直す。応答がない間は最後に読めた内容を残す                                   |
+| 名前                  | 永続           | 内容                                                                                                                                                                                                                                                |
+| --------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio-config`        | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、卓プリセット `decks.A/B` (各席のヘッドセットに送るバスを含む) |
+| `audio-assignment`    | ○              | `current` / `next` それぞれ `{deck, runners[], commentators[], games[]}`。値は `ch/25` `aux/1` のようなストリップ、`null` = 未割当。index は run の runner / commentator の index に対応                                                            |
+| `audio-active`        | 起動時リセット | `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                                                        |
+| `audio-status`        | 起動時リセット | `{state, address, lastReceivedAt, connected, micCount}`。下記「接続とマイクの状態」を参照                                                                                                                                                           |
+| `audio-channel-names` | ○              | ストリップ (`ch/1`〜`ch/40`、`aux/1`〜`aux/8`) → 卓に表示されている名前。名前のないストリップは含めない。WING から 10 秒ごとに読み直す。応答がない間は最後に読めた内容を残す                                                                        |
 
 ### 接続とマイクの状態 (`audio-status`)
 
@@ -85,7 +85,7 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 | ゲーム音 | リモートのゲーム音 | `REMOTE` (`REMOTE MIC` を除く) |
 
 - ほかの人が使っているストリップには「・走者3 ○○ と入れ替え」と出る。選ぶと、その人には自分が使っていたストリップが渡る。席を入れ替えたときに、同じマイクが 2 人に付いたままにならないようにするため。マイクは走者と解説をまたいで、ゲーム音は走者の中で入れ替える
-- 卓の名前の付け方を変えたときは、`edit.tsx` の `CHANNEL_GROUPS` を合わせる
+- 卓の名前の付け方を変えたときは、`src/extension/lib/channel-group.ts` の `CHANNEL_GROUPS` を合わせる
 
 ## 通信の実装 (`wing.ts`)
 
@@ -144,11 +144,12 @@ npx tsx src/extension/debug/fake-wing.ts
   - `/ch/N/$mute`・`/ch/N/mute`・`/ch/N/main/M/on` は `,sfi` (例: `"ON" 1.0 1`)
   - 数値を 1 つ付けて送ると値を変える (例: `/ch/25/mute i 1`、`/ch/25/fdr f -10`)。実機では `$` 付きは読み取り専用だが、疑似サーバーではどちらでも変えられる
   - `aux` (1〜8)・`bus` (1〜16)・`main` (1〜4)・`mtx` (1〜8)・`dca` (1〜16) のフェーダーとミュートも同じように読み書きできる (例: `/bus/3/fdr`)。メーターは持たない
+  - `/ch/N/send/B/{on,lvl}`・`/aux/N/send/B/{on,lvl}` (バス 1〜16 への送り) を読み書きできる
   - `/?` には、実機と同じくアドレス `/*` で卓の情報 (`WING,127.0.0.1,FAKE-WING,…`) を返す
   - 疑似サーバー独自の `/fake/ch/N/level f <dB>` でマイクのレベルを変えられる
 - `/ch/N/name`・`/ch/N/$name`・`/aux/N/name` などは名前を文字列 1 個で返す。文字列を 1 つ付けて送ると名前を変える
 - aux のメーターは常に無音 (aux に割り当てたマイクの発光は試せない)
-- チャンネルは 1〜40、Main は 1〜4。初期状態は全 ch 無音 (-128 dB)・ミュート解除・フェーダー最下 (-oo)・Main 送り ON / 0 dB
+- チャンネルは 1〜40、Main は 1〜4。初期状態は全 ch 無音 (-128 dB)・ミュート解除・フェーダー最下 (-oo)・Main 送り ON / 0 dB・バスへの送り OFF / -oo
 
 ### オプション
 
@@ -171,22 +172,24 @@ npx tsx src/extension/debug/fake-wing.ts
 
 起動中に標準入力から打つ (`--exec` と `--scenario` も同じ書式)。`<ch>` は `1`、`1,3`、`1-4`、`all` のように書ける。
 
-| コマンド                        | 内容                                                                                        |
-| ------------------------------- | ------------------------------------------------------------------------------------------- |
-| `name <ch> <名前>`              | チャンネルの名前。`<ch>` が複数なら末尾の数字を 1 ずつ増やす (`name 1-4 HS A1`)。`-` で消す |
-| `name <strip> <名前>`           | ch 以外の名前。`aux/1-4` のように範囲も書ける (`name aux/1-4 REMOTE A1`)                    |
-| `names rij`                     | RTA in Japan の卓と同じ名前をまとめて付ける (リモートのゲーム音は aux 1〜8)                 |
-| `level <ch> <dB>`               | マイクのレベル (dBFS)。`silent` で無音                                                      |
-| `mute <ch> <on\|off>`           | ミュート                                                                                    |
-| `fdr <ch> <dB>`                 | フェーダー。`-oo` で最下                                                                    |
-| `fdr <strip> <dB>`              | ch 以外のフェーダー。`<strip>` は `bus/3` `dca/1` のように書く                              |
-| `main <ch> <1-4> on <on\|off>`  | Main への送り ON/OFF                                                                        |
-| `main <ch> <1-4> lvl <dB>`      | Main への送りレベル                                                                         |
-| `talk <ch> <onMs> <offMs> [dB]` | 喋る (既定 -20 dB) / 黙る を繰り返す。`level` か `stop` で止まる                            |
-| `stop <ch>`                     | `talk` を止めて無音にする                                                                   |
-| `status [ch]`                   | 状態を表示 (省略時は初期状態から変わった ch)                                                |
-| `clients`                       | 接続中のクライアントと、メーター要求の内容を表示                                            |
-| `help` / `quit`                 | ヘルプ / 終了 (Ctrl-C でも終了し、ソケットを閉じる)                                         |
+| コマンド                              | 内容                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `name <ch> <名前>`                    | チャンネルの名前。`<ch>` が複数なら末尾の数字を 1 ずつ増やす (`name 1-4 HS A1`)。`-` で消す |
+| `name <strip> <名前>`                 | ch 以外の名前。`aux/1-4` のように範囲も書ける (`name aux/1-4 REMOTE A1`)                    |
+| `names rij`                           | RTA in Japan の卓と同じ名前をまとめて付ける (リモートのゲーム音は aux 1〜8)                 |
+| `level <ch> <dB>`                     | マイクのレベル (dBFS)。`silent` で無音                                                      |
+| `mute <ch> <on\|off>`                 | ミュート                                                                                    |
+| `fdr <ch> <dB>`                       | フェーダー。`-oo` で最下                                                                    |
+| `fdr <strip> <dB>`                    | ch 以外のフェーダー。`<strip>` は `bus/3` `dca/1` のように書く                              |
+| `main <ch> <1-4> on <on\|off>`        | Main への送り ON/OFF                                                                        |
+| `main <ch> <1-4> lvl <dB>`            | Main への送りレベル                                                                         |
+| `send <strips> <buses> <dB\|on\|off>` | バスへの送り (`send 1-4 1,2 -10`、`send aux/1 3 on`)                                        |
+| `sends <strip>`                       | バスへの送りの現在値を表示 (`sends 1`、`sends aux/1`)                                       |
+| `talk <ch> <onMs> <offMs> [dB]`       | 喋る (既定 -20 dB) / 黙る を繰り返す。`level` か `stop` で止まる                            |
+| `stop <ch>`                           | `talk` を止めて無音にする                                                                   |
+| `status [ch]`                         | 状態を表示 (省略時は初期状態から変わった ch)                                                |
+| `clients`                             | 接続中のクライアントと、メーター要求の内容を表示                                            |
+| `help` / `quit`                       | ヘルプ / 終了 (Ctrl-C でも終了し、ソケットを閉じる)                                         |
 
 標準入力が閉じても (パイプやバックグラウンド実行) 疑似サーバーは動き続ける。端末で Ctrl-D を押したときだけ終了する。
 
