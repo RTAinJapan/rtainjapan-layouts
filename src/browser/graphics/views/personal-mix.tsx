@@ -1,6 +1,6 @@
 // 席のタブレットで開く、個別ミックスの画面。
 //
-// 席 (A卓/B卓のヘッドセット1〜4) を選ぶと、そのヘッドセットに送る音量を、走者・解説の声と
+// 卓 (A/B) とヘッドセット (1〜4) を順に選ぶと、そのヘッドセットに送る音量を、走者・解説の声と
 // ゲーム音ごとに変えられる。配信の音量は変わらない。詳しくは docs/personal-mix.md を参照。
 
 import "modern-normalize/modern-normalize.css";
@@ -10,9 +10,7 @@ import VolumeOff from "@mui/icons-material/VolumeOff";
 import VolumeUp from "@mui/icons-material/VolumeUp";
 import {type ReactNode, useEffect, useState} from "react";
 import {
-	DECKS,
 	busOfSeat,
-	seatsOfDeck,
 	type Deck,
 	type Seat,
 } from "../../../extension/lib/personal-mix";
@@ -32,6 +30,11 @@ import {
 	type SourceKind,
 } from "../components/personal-mix/logic";
 import {palette} from "../components/personal-mix/palette";
+import {
+	DeckPicker,
+	HeadsetPicker,
+} from "../components/personal-mix/seat-picker";
+import {Button, Ellipsis, Header} from "../components/personal-mix/ui";
 
 // 配信用の画面と違い、タブレットの幅に合わせて並べる
 const viewport = document.createElement("meta");
@@ -63,34 +66,6 @@ const Page = styled.div({
 	WebkitUserSelect: "none",
 	WebkitTouchCallout: "none",
 	WebkitTapHighlightColor: "transparent",
-});
-
-const Header = styled.header({
-	display: "flex",
-	alignItems: "center",
-	gap: 20,
-	padding: "12px 20px",
-});
-
-const Button = styled.button({
-	font: "inherit",
-	color: "inherit",
-	background: palette.navy,
-	border: `2px solid ${palette.frame}`,
-	borderRadius: 6,
-	minHeight: 48,
-	padding: "8px 16px",
-	cursor: "pointer",
-	touchAction: "manipulation",
-	"&:disabled": {opacity: 0.4, cursor: "default"},
-	"&:focus-visible": {outline: `2px solid ${palette.accent}`, outlineOffset: 3},
-});
-
-const Ellipsis = styled.div({
-	overflow: "hidden",
-	textOverflow: "ellipsis",
-	whiteSpace: "nowrap",
-	lineHeight: 1.4,
 });
 
 const Notice = styled.div({
@@ -138,99 +113,6 @@ const useServerConnected = () => {
 	}, []);
 	return connected;
 };
-
-const SeatPicker = ({
-	config,
-	decks,
-	selected,
-	onSelect,
-	onCancel,
-}: {
-	config: AudioConfig;
-	decks: Record<Deck, DeckState | null>;
-	selected: Seat | null;
-	onSelect: (seat: Seat) => void;
-	onCancel: (() => void) | null;
-}) => (
-	<>
-		<Header>
-			<div style={{fontSize: 24, fontWeight: 800, flex: 1}}>
-				このタブレットを置いている席を選んでください
-			</div>
-			{onCancel && <Button onClick={onCancel}>戻る</Button>}
-		</Header>
-		<div
-			style={{
-				flex: 1,
-				minHeight: 0,
-				overflowY: "auto",
-				display: "grid",
-				gridTemplateColumns: "1fr 1fr",
-				alignContent: "start",
-				gap: 32,
-				padding: 20,
-			}}
-		>
-			{DECKS.map((deck) => (
-				<section key={deck} style={{minWidth: 0}}>
-					<h2 style={{margin: 0, fontSize: 36, fontWeight: 800}}>{deck}卓</h2>
-					<Ellipsis style={{color: palette.subtext, margin: "4px 0 16px"}}>
-						{decks[deck]?.run.title ?? "ゲームが割り当てられていません"}
-					</Ellipsis>
-					<div style={{display: "grid", gap: 10}}>
-						{seatsOfDeck(deck, config).map((seat) => {
-							const hasBus = busOfSeat(config, seat) !== null;
-							const person = personAtSeat(
-								seat,
-								config,
-								decks[deck]?.sources ?? [],
-							);
-							const isSelected =
-								selected?.deck === deck && selected.index === seat.index;
-							return (
-								<Button
-									key={seat.index}
-									disabled={!hasBus}
-									aria-pressed={isSelected}
-									onClick={() => onSelect(seat)}
-									style={{
-										display: "flex",
-										alignItems: "center",
-										gap: 16,
-										minHeight: 64,
-										textAlign: "left",
-										...(isSelected
-											? {background: palette.frame, color: palette.navy}
-											: {}),
-									}}
-								>
-									<span
-										style={{
-											fontSize: 22,
-											fontWeight: 800,
-											flexShrink: 0,
-										}}
-									>
-										{seatLabel(seat)}
-									</span>
-									<Ellipsis style={{fontSize: 20}}>
-										{!hasBus
-											? "バスが未設定です"
-											: person && (
-													<>
-														{roleLabel(person)} {person.name}
-													</>
-												)}
-									</Ellipsis>
-								</Button>
-							);
-						})}
-					</div>
-				</section>
-			))}
-		</div>
-	</>
-);
 
 type Send = {db: number; on: boolean};
 
@@ -514,7 +396,7 @@ const Mixer = ({
 					)}
 				</div>
 				<Button onClick={onChangeSeat} style={{flexShrink: 0}}>
-					席を変更
+					ヘッドセットを変更
 				</Button>
 			</Header>
 			{warning && <Warning role='alert'>{warning}</Warning>}
@@ -530,7 +412,10 @@ const App = () => {
 	const nextRun = useReplicant("next-run");
 	const serverConnected = useServerConnected();
 	const [seat, setSeat] = useState(loadSeat);
-	const [picking, setPicking] = useState(false);
+	// 選んでいる途中の画面。卓を選んでいるか、その卓のヘッドセットを選んでいるか
+	const [picking, setPicking] = useState<"deck" | Deck | null>(
+		seat ? null : "deck",
+	);
 
 	if (!config || !assignment) {
 		return (
@@ -543,31 +428,46 @@ const App = () => {
 	const stateOf = (deck: Deck) =>
 		deckStateOf(deck, config, assignment, currentRun, nextRun);
 
+	const back = seat && {seat, onBack: () => setPicking(null)};
+
+	if (!seat || picking) {
+		return (
+			<Page>
+				{!picking || picking === "deck" ? (
+					<DeckPicker
+						decks={{A: stateOf("A"), B: stateOf("B")}}
+						back={back}
+						onSelect={setPicking}
+					/>
+				) : (
+					<HeadsetPicker
+						deck={picking}
+						config={config}
+						state={stateOf(picking)}
+						back={back}
+						onSelect={(next) => {
+							saveSeat(next);
+							setSeat(next);
+							setPicking(null);
+						}}
+						onChangeDeck={() => setPicking("deck")}
+					/>
+				)}
+			</Page>
+		);
+	}
+
 	return (
 		<Page>
-			{!seat || picking ? (
-				<SeatPicker
-					config={config}
-					decks={{A: stateOf("A"), B: stateOf("B")}}
-					selected={seat}
-					onSelect={(next) => {
-						saveSeat(next);
-						setSeat(next);
-						setPicking(false);
-					}}
-					onCancel={seat ? () => setPicking(false) : null}
-				/>
-			) : (
-				<Mixer
-					// 席を変えたら、前の席での操作を引き継がない
-					key={`${seat.deck}-${seat.index}`}
-					seat={seat}
-					config={config}
-					state={stateOf(seat.deck)}
-					serverConnected={serverConnected}
-					onChangeSeat={() => setPicking(true)}
-				/>
-			)}
+			<Mixer
+				// 席を変えたら、前の席での操作を引き継がない
+				key={`${seat.deck}-${seat.index}`}
+				seat={seat}
+				config={config}
+				state={stateOf(seat.deck)}
+				serverConnected={serverConnected}
+				onChangeSeat={() => setPicking(seat.deck)}
+			/>
 		</Page>
 	);
 };

@@ -303,7 +303,7 @@ export const fixtures: Record<string, unknown> = {
 	],
 	// 楽曲の送信元と同じ「アーティスト\n曲名」(\n はバックスラッシュと n の 2 文字) の形式
 	"playing-music": "Sample Artist\\nSample BGM",
-	// personal-mix.html の席の一覧に出すための、卓の割り当てとヘッドセットのバス
+	// personal-mix.html に出すための、卓の割り当てとヘッドセットのバス
 	"audio-assignment": {
 		current: {
 			deck: "A",

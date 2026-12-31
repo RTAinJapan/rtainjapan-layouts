@@ -26,8 +26,9 @@ WING との接続や卓プリセット・割り当てについては [wing.md](.
 
 1. ダッシュボード「WING 連携」の卓プリセットで、「走者」にヘッドセットのマイクを 1〜4 の順に入れ (既定のまま)、「HSバス」に同じ順でバス番号を入れる (例: A 卓 `1, 2, 3, 4`、B 卓 `5, 6, 7, 8`)
 2. 「会場の拍手」に、拍手の L と R のチャンネルを `ch/10, ch/11` のように入れる。両卓で共通。空なら、タブレットに拍手のフェーダーは出ない
-3. nodecg と同じネットワークのタブレットで `http://<nodecg の IP>:9090/bundles/rtainjapan-layouts/graphics/personal-mix.html` を開き、置いてある席 (A 卓 / B 卓のヘッドセット 1〜4) を選ぶ
-   - 選んだ席はタブレットに保存され、開き直しても変わらない。変えるときは右上の「席を変更」
+3. nodecg と同じネットワークのタブレットで `http://<nodecg の IP>:9090/bundles/rtainjapan-layouts/graphics/personal-mix.html` を開き、置いてある卓 (A / B)、ヘッドセット (1〜4) を選ぶ
+   - 選んだ席はタブレットに保存され、開き直しても変わらない。同じ卓のヘッドセットに変えるときは、右上の「ヘッドセットを変更」
+   - 隣の卓を誤って操作しないよう、卓は簡単には変えられない。変えるときは「ヘッドセットを変更」の先で「長押しで卓を選び直す」を 1 秒押し続け、確認画面で「選び直す」を押す
    - 台数に制限はない。同じ席を複数のタブレットで開いてもよい
    - 画面が消えないよう、タブレットの自動ロックを切っておく
 
@@ -82,7 +83,7 @@ WING との接続や卓プリセット・割り当てについては [wing.md](.
 | ファイル                                                          | 役割                                                                   |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `src/browser/graphics/views/personal-mix.tsx`                     | タブレットの画面                                                       |
-| `src/browser/graphics/components/personal-mix/`                   | フェーダーと、表示する音・席の求め方                                   |
+| `src/browser/graphics/components/personal-mix/`                   | フェーダー、席の選択、表示する音・席の求め方                           |
 | `src/extension/wing-personal-mix.ts`                              | WING の送りの読み書き                                                  |
 | `src/extension/lib/personal-mix-init.ts`                          | フェーダー初期化で、誰に何を送るかの計算 (確認画面と extension で共通) |
 | `src/browser/dashboard/components/schedule/personal-mix-init.tsx` | 「フェーダー初期化」のボタンと確認画面                                 |
