@@ -66,7 +66,7 @@ export const deckStateOf = (
 			strips: toList(slot.games[index]),
 		})),
 		...(crowd.length > 0
-			? [{kind: "crowd" as const, index: 0, name: "会場の拍手", strips: crowd}]
+			? [{kind: "crowd" as const, index: 0, name: "拍手", strips: crowd}]
 			: []),
 	];
 	return {which, run, sources};

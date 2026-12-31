@@ -6,6 +6,8 @@
 import "modern-normalize/modern-normalize.css";
 
 import styled from "@emotion/styled";
+import VolumeOff from "@mui/icons-material/VolumeOff";
+import VolumeUp from "@mui/icons-material/VolumeUp";
 import {type ReactNode, useEffect, useState} from "react";
 import {
 	DECKS,
@@ -29,13 +31,26 @@ import {
 	type Source,
 	type SourceKind,
 } from "../components/personal-mix/logic";
-import {palette} from "../components/personal-mix/palette";
+import {
+	pageBackground,
+	palette,
+	panelBackground,
+} from "../components/personal-mix/palette";
 
 // 配信用の画面と違い、タブレットの幅に合わせて並べる
 const viewport = document.createElement("meta");
 viewport.name = "viewport";
 viewport.content = "width=device-width, initial-scale=1";
 document.head.append(viewport);
+
+// 配信レイアウトと同じ書体。インターネットにつながらないタブレットでも表示が遅れないよう、
+// google-fonts.css は使わず、読み込みを待たない形で必要な太さだけを足す
+const font = document.createElement("link");
+font.rel = "stylesheet";
+font.href =
+	"https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@500;800&display=swap";
+document.head.append(font);
+
 document.title = "個別ミックス";
 
 const Page = styled.div({
@@ -43,10 +58,11 @@ const Page = styled.div({
 	inset: 0,
 	display: "flex",
 	flexDirection: "column",
-	background: palette.background,
+	background: pageBackground,
 	color: palette.text,
+	fontWeight: 500,
 	fontFamily:
-		"'Noto Sans JP', 'Hiragino Sans', 'Noto Sans CJK JP', 'Yu Gothic UI', sans-serif",
+		"'M PLUS 1p', 'Noto Sans JP', 'Hiragino Sans', 'Noto Sans CJK JP', 'Yu Gothic UI', sans-serif",
 	userSelect: "none",
 	WebkitUserSelect: "none",
 	WebkitTouchCallout: "none",
@@ -58,20 +74,20 @@ const Header = styled.header({
 	alignItems: "center",
 	gap: 20,
 	padding: "12px 20px",
-	borderBottom: `1px solid ${palette.line}`,
 });
 
 const Button = styled.button({
 	font: "inherit",
 	color: "inherit",
-	background: palette.panel,
-	border: `1px solid ${palette.line}`,
-	borderRadius: 10,
+	background: palette.panelTop,
+	border: `2px solid ${palette.frame}`,
+	borderRadius: 6,
 	minHeight: 48,
 	padding: "8px 16px",
 	cursor: "pointer",
 	touchAction: "manipulation",
 	"&:disabled": {opacity: 0.4, cursor: "default"},
+	"&:focus-visible": {outline: `2px solid ${palette.accent}`, outlineOffset: 3},
 });
 
 const Ellipsis = styled.div({
@@ -93,28 +109,21 @@ const Notice = styled.div({
 });
 
 const Warning = styled.div({
+	marginBottom: 12,
 	padding: "10px 20px",
-	color: palette.warning,
-	borderBottom: `1px solid ${palette.line}`,
+	color: palette.navy,
+	background: palette.accent,
 	fontSize: 18,
-	fontWeight: 600,
+	fontWeight: 800,
 });
-
-// 読み上げ用に名前のあとに付ける
-const KIND_SUFFIX: Record<SourceKind, string> = {
-	runner: "の声",
-	commentator: "の声",
-	game: "のゲーム音",
-	crowd: "",
-};
 
 const WHICH_LABEL = {current: "現在のゲーム", next: "次のゲーム"};
 
-const GROUPS: Array<{kind: SourceKind; label: string; color: string}> = [
-	{kind: "runner", label: "走者の声", color: palette.runner},
-	{kind: "commentator", label: "解説の声", color: palette.commentator},
-	{kind: "game", label: "ゲーム音", color: palette.game},
-	{kind: "crowd", label: "会場", color: palette.crowd},
+const GROUPS: Array<{kind: SourceKind; label: string}> = [
+	{kind: "runner", label: "走者"},
+	{kind: "commentator", label: "解説"},
+	{kind: "game", label: "ゲーム"},
+	{kind: "crowd", label: "会場"},
 ];
 
 // nodecg のサーバーとつながっているか
@@ -149,7 +158,7 @@ const SeatPicker = ({
 }) => (
 	<>
 		<Header>
-			<div style={{fontSize: 24, fontWeight: 700, flex: 1}}>
+			<div style={{fontSize: 24, fontWeight: 800, flex: 1}}>
 				このタブレットを置いている席を選んでください
 			</div>
 			{onCancel && <Button onClick={onCancel}>戻る</Button>}
@@ -168,7 +177,7 @@ const SeatPicker = ({
 		>
 			{DECKS.map((deck) => (
 				<section key={deck} style={{minWidth: 0}}>
-					<h2 style={{margin: 0, fontSize: 36}}>{deck}卓</h2>
+					<h2 style={{margin: 0, fontSize: 36, fontWeight: 800}}>{deck}卓</h2>
 					<Ellipsis style={{color: palette.subtext, margin: "4px 0 16px"}}>
 						{decks[deck]?.run.title ?? "ゲームが割り当てられていません"}
 					</Ellipsis>
@@ -194,13 +203,15 @@ const SeatPicker = ({
 										gap: 16,
 										minHeight: 64,
 										textAlign: "left",
-										...(isSelected ? {borderColor: palette.text} : {}),
+										...(isSelected
+											? {background: palette.frame, color: palette.navy}
+											: {}),
 									}}
 								>
 									<span
 										style={{
 											fontSize: 22,
-											fontWeight: 700,
+											fontWeight: 800,
 											flexShrink: 0,
 										}}
 									>
@@ -211,10 +222,7 @@ const SeatPicker = ({
 											? "バスが未設定です"
 											: person && (
 													<>
-														<span style={{color: palette[person.kind]}}>
-															{roleLabel(person)}
-														</span>{" "}
-														{person.name}
+														{roleLabel(person)} {person.name}
 													</>
 												)}
 									</Ellipsis>
@@ -246,17 +254,31 @@ const sendOf = (
 	};
 };
 
+// 配信レイアウトの名前の枠に合わせた名札
+const NamePlate = styled.div({
+	width: "100%",
+	height: 66,
+	display: "flex",
+	flexDirection: "column",
+	justifyContent: "center",
+	padding: "2px 4px",
+	border: `1px solid ${palette.outline}`,
+	borderRadius: 4,
+	textAlign: "center",
+	overflow: "hidden",
+});
+
 const Strip = ({
 	seat,
 	source,
-	color,
+	groupLabel,
 	isSelf,
 	send,
 	disabled,
 }: {
 	seat: Seat;
 	source: Source;
-	color: string;
+	groupLabel: string;
 	isSelf: boolean;
 	send: Send | null;
 	disabled: boolean;
@@ -268,13 +290,14 @@ const Strip = ({
 		}
 	};
 	const muted = send !== null && !send.on;
-	const kindLabel = KIND_SUFFIX[source.kind];
+	// 走者とゲームに同じ名前が並ぶので、読み上げでは区別できるようにする
+	const label = `${groupLabel} ${source.name}`;
 	return (
 		<div
 			style={{
 				flex: "1 1 0",
-				minWidth: 64,
-				maxWidth: 160,
+				minWidth: 74,
+				maxWidth: 136,
 				display: "flex",
 				flexDirection: "column",
 				alignItems: "center",
@@ -282,26 +305,26 @@ const Strip = ({
 			}}
 		>
 			<Fader
-				label={`${source.name}${kindLabel}`}
+				label={label}
 				db={send?.db ?? null}
-				color={color}
-				dimmed={muted}
+				muted={muted}
 				disabled={disabled}
 				onChange={(db) => set({db})}
 			/>
-			<div
-				style={{
-					width: "100%",
-					height: 76,
-					textAlign: "center",
-					overflow: "hidden",
-				}}
+			<NamePlate
+				style={
+					isSelf
+						? {background: palette.frame, color: palette.navy}
+						: strips.length === 0
+							? {borderStyle: "dashed"}
+							: {}
+				}
 			>
 				<div
 					style={{
-						fontSize: 16,
-						fontWeight: 700,
-						lineHeight: 1.35,
+						fontSize: 15,
+						fontWeight: 800,
+						lineHeight: 1.25,
 						overflowWrap: "anywhere",
 						display: "-webkit-box",
 						WebkitBoxOrient: "vertical",
@@ -312,34 +335,39 @@ const Strip = ({
 					{source.name}
 				</div>
 				{(isSelf || strips.length === 0) && (
-					<div style={{fontSize: 15, color, marginTop: 2}}>
+					<div
+						style={{
+							flexShrink: 0,
+							fontSize: 12,
+							lineHeight: 1.4,
+							whiteSpace: "nowrap",
+						}}
+					>
 						{strips.length === 0 ? "未割り当て" : "自分"}
 					</div>
 				)}
-			</div>
+			</NamePlate>
 			<Button
 				aria-pressed={muted}
-				aria-label={`${source.name}${kindLabel}をミュート`}
+				aria-label={`${label}をミュート`}
 				disabled={disabled || send === null}
 				onClick={() => set({on: muted})}
 				style={{
+					display: "grid",
+					placeItems: "center",
 					width: "100%",
-					maxWidth: 120,
 					minHeight: 56,
-					padding: 4,
-					fontSize: 16,
-					fontWeight: 700,
-					whiteSpace: "nowrap",
+					padding: 0,
 					...(muted
-						? {
-								background: palette.warning,
-								borderColor: palette.warning,
-								color: palette.background,
-							}
-						: {}),
+						? {background: palette.mute, borderColor: palette.mute}
+						: {background: "transparent", borderColor: palette.outline}),
 				}}
 			>
-				{muted ? "消音中" : "消音"}
+				{muted ? (
+					<VolumeOff style={{fontSize: 34}} />
+				) : (
+					<VolumeUp style={{fontSize: 34}} />
+				)}
 			</Button>
 		</div>
 	);
@@ -387,6 +415,10 @@ const Mixer = ({
 			</Notice>
 		);
 	} else {
+		const groups = GROUPS.map((group) => ({
+			...group,
+			sources: state.sources.filter((s) => s.kind === group.kind),
+		})).filter(({sources}) => sources.length > 0);
 		body = (
 			<main
 				style={{
@@ -394,30 +426,46 @@ const Mixer = ({
 					minHeight: 0,
 					display: "flex",
 					justifyContent: "safe center",
-					gap: 16,
-					padding: "16px 20px 20px",
+					padding: "0 16px 16px",
 					overflowX: "auto",
 				}}
 			>
-				{GROUPS.map(({kind, label, color}) => {
-					const sources = state.sources.filter((s) => s.kind === kind);
-					if (sources.length === 0) return null;
-					return (
+				<div
+					style={{
+						flex: "0 1 auto",
+						width: "100%",
+						// フェーダーが少ないときに間延びさせない
+						maxWidth: state.sources.length * 144 + groups.length * 32,
+						minWidth: "min-content",
+						display: "flex",
+						padding: "14px 0",
+						border: `2px solid ${palette.frame}`,
+						borderRadius: 6,
+						background: panelBackground,
+					}}
+				>
+					{groups.map(({kind, label, sources}, i) => (
 						<section
 							key={kind}
 							style={{
 								// 並んだフェーダーの幅がどのまとまりでも同じになるようにする
 								flex: `${sources.length} 1 0`,
-								maxWidth: sources.length * 176 + 32,
 								display: "flex",
 								flexDirection: "column",
-								gap: 16,
-								padding: 16,
-								borderRadius: 14,
-								background: palette.panel,
+								gap: 14,
+								padding: "0 10px",
+								borderLeft: i === 0 ? undefined : `3px solid ${palette.accent}`,
 							}}
 						>
-							<h2 style={{margin: 0, fontSize: 18, color, textAlign: "center"}}>
+							<h2
+								style={{
+									margin: 0,
+									fontSize: 18,
+									fontWeight: 800,
+									lineHeight: 1.2,
+									textAlign: "center",
+								}}
+							>
 								{label}
 							</h2>
 							<div
@@ -426,7 +474,7 @@ const Mixer = ({
 									minHeight: 0,
 									display: "flex",
 									justifyContent: "center",
-									gap: 12,
+									gap: 8,
 								}}
 							>
 								{sources.map((source) => (
@@ -435,7 +483,7 @@ const Mixer = ({
 										key={`${state.run.pk}-${source.index}-${source.strips.join()}`}
 										seat={seat}
 										source={source}
-										color={color}
+										groupLabel={label}
 										isSelf={source === self}
 										send={sendOf(source.strips, mix?.[bus])}
 										disabled={!serverConnected || !wingConnected}
@@ -443,8 +491,8 @@ const Mixer = ({
 								))}
 							</div>
 						</section>
-					);
-				})}
+					))}
+				</div>
 			</main>
 		);
 	}
@@ -456,13 +504,10 @@ const Mixer = ({
 					{seat.deck}卓 {seatLabel(seat)}
 				</div>
 				<div style={{flex: 1, minWidth: 0}}>
-					<Ellipsis style={{fontSize: 22, fontWeight: 700}}>
+					<Ellipsis style={{fontSize: 22, fontWeight: 800}}>
 						{self && (
 							<>
-								<span style={{color: palette[self.kind]}}>
-									{roleLabel(self)}
-								</span>{" "}
-								{self.name}
+								{roleLabel(self)} {self.name}
 							</>
 						)}
 					</Ellipsis>

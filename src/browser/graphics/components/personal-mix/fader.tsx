@@ -1,5 +1,6 @@
 import styled from "@emotion/styled";
 import {
+	Fragment,
 	type KeyboardEvent,
 	type PointerEvent,
 	useEffect,
@@ -14,12 +15,30 @@ import {
 import {palette} from "./palette";
 
 const THUMB_HEIGHT = 56;
+const THUMB_WIDTH = 42;
 // 動かしている間に値を送る間隔
 const SEND_INTERVAL_MS = 40;
 // 指を離したあと、卓の値が届くまで手元の値を出しておく時間
 const SETTLE_MS = 600;
 const KEY_STEP = 0.02;
-const TICKS_DB = [10, 0, -10, -20, -30, -60];
+// 目盛り。実際のミキサーの印字と同じく、マイナスの符号は付けない。
+// 間隔は WING のフェーダーと同じで、0 dB の近くほど広い (dbToPosition)
+const SCALE: Array<{db: number; label?: string; minor?: boolean}> = [
+	{db: 10, label: "10"},
+	{db: 5, label: "5"},
+	{db: 0, label: "0"},
+	{db: -5, label: "5"},
+	{db: -10, label: "10"},
+	{db: -15},
+	{db: -20, label: "20"},
+	{db: -25},
+	{db: -30, label: "30"},
+	// 画面が低いときは、詰まって読めなくなるので数字を出さない
+	{db: -40, label: "40", minor: true},
+	{db: -50, label: "50"},
+	{db: -60, label: "60", minor: true},
+	{db: FADER_MIN_DB, label: "∞"},
+];
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -41,10 +60,12 @@ const Root = styled.div({
 });
 
 const Value = styled.div({
-	fontSize: 22,
-	fontWeight: 600,
+	fontSize: 20,
+	fontWeight: 800,
 	fontVariantNumeric: "tabular-nums",
 	lineHeight: 1,
+	whiteSpace: "nowrap",
+	"& > small": {marginLeft: 3, fontSize: 12, fontWeight: 500},
 });
 
 // 指で触れる範囲。レールより広く取る
@@ -57,7 +78,7 @@ const TouchArea = styled.div({
 	// ブラウザのスクロールや拡大に指の動きを取られないようにする
 	touchAction: "none",
 	cursor: "grab",
-	outlineOffset: 4,
+	"&:focus-visible": {outline: `2px solid ${palette.accent}`, outlineOffset: 4},
 	"&[aria-disabled=true]": {cursor: "default"},
 });
 
@@ -68,42 +89,60 @@ const Travel = styled.div({
 	bottom: THUMB_HEIGHT / 2,
 	left: 0,
 	right: 0,
+	containerType: "size",
 });
 
-const Rail = styled.div({
+const Slot = styled.div({
 	position: "absolute",
-	top: -8,
-	bottom: -8,
+	top: -10,
+	bottom: -10,
 	left: "50%",
-	width: 12,
-	marginLeft: -6,
-	borderRadius: 6,
-	background: palette.rail,
-	overflow: "hidden",
+	width: 6,
+	marginLeft: -3,
+	borderRadius: 3,
+	background: palette.slot,
+	boxShadow: "0 0 0 1px rgba(255, 255, 255, 0.14)",
 });
 
 const Tick = styled.div({
 	position: "absolute",
 	left: "50%",
-	width: 52,
-	marginLeft: -26,
+	width: 32,
+	marginLeft: -16,
 	height: 1,
 	background: palette.tick,
 });
 
+const ScaleLabel = styled.div({
+	position: "absolute",
+	right: "50%",
+	// 数字がつまみに隠れない位置
+	marginRight: THUMB_WIDTH / 2 + 5,
+	transform: "translateY(50%)",
+	fontSize: 13,
+	fontWeight: 500,
+	lineHeight: 1,
+	color: palette.subtext,
+	"@container (max-height: 260px)": {
+		fontSize: 11,
+		"&[data-minor=true]": {display: "none"},
+	},
+});
+
+// 指を掛けるところがくぼんだ、ミキサーのつまみ
 const Thumb = styled.div({
 	position: "absolute",
 	left: "50%",
-	width: 60,
-	marginLeft: -30,
+	width: THUMB_WIDTH,
+	marginLeft: -THUMB_WIDTH / 2,
 	height: THUMB_HEIGHT,
 	marginBottom: -THUMB_HEIGHT / 2,
-	borderRadius: 10,
-	background: palette.thumb,
-	boxShadow: "0 3px 8px rgba(0, 0, 0, 0.5)",
-	display: "grid",
-	alignItems: "center",
-	"&::after": {content: '""', height: 4, background: "currentColor"},
+	borderRadius: 4,
+	background: `linear-gradient(180deg,
+		#ffffff 0%, #e6e6e6 16%, #a9afb8 18%, #cfd3d8 47%,
+		${palette.navy} 47%, ${palette.navy} 53%,
+		#d6d9de 53%, #f1f2f3 82%, #b4b9c1 84%, #8a919c 100%)`,
+	boxShadow: "0 4px 5px rgba(0, 0, 0, 0.45)",
 });
 
 /**
@@ -113,16 +152,14 @@ const Thumb = styled.div({
 export const Fader = ({
 	label,
 	db,
-	color,
-	dimmed,
+	muted,
 	disabled,
 	onChange,
 }: {
 	label: string;
 	// 卓の値。まだ分からなければ null
 	db: number | null;
-	color: string;
-	dimmed: boolean;
+	muted: boolean;
 	disabled: boolean;
 	onChange: (db: number) => void;
 }) => {
@@ -222,8 +259,23 @@ export const Fader = ({
 	};
 
 	return (
-		<Root style={{opacity: locked ? 0.35 : dimmed ? 0.5 : 1}}>
-			<Value>{db === null ? "—" : formatDb(shownDb)}</Value>
+		<Root style={{opacity: locked ? 0.35 : 1}}>
+			<Value
+				style={{
+					opacity: muted ? 0.45 : 1,
+					// 動かしている間は手元の値を目立たせる
+					color: local === null ? undefined : palette.accent,
+				}}
+			>
+				{db === null ? (
+					"—"
+				) : (
+					<>
+						{formatDb(shownDb)}
+						<small>dB</small>
+					</>
+				)}
+			</Value>
 			<TouchArea
 				role='slider'
 				tabIndex={locked ? -1 : 0}
@@ -241,30 +293,38 @@ export const Fader = ({
 				onKeyDown={onKeyDown}
 			>
 				<Travel ref={travelRef}>
-					{TICKS_DB.map((tick) => (
-						<Tick
-							key={tick}
-							style={{
-								bottom: `${dbToPosition(tick) * 100}%`,
-								// 0 dB は目印になるので目立たせる
-								...(tick === 0
-									? {height: 3, marginBottom: -1, background: palette.zero}
-									: {}),
-							}}
-						/>
-					))}
-					<Rail>
-						<div
-							style={{
-								position: "absolute",
-								bottom: 0,
-								width: "100%",
-								height: `${position * 100}%`,
-								background: color,
-							}}
-						/>
-					</Rail>
-					<Thumb style={{bottom: `${position * 100}%`, color}} />
+					{SCALE.map(({db: mark, label: text, minor}) => {
+						const bottom = `${dbToPosition(mark) * 100}%`;
+						const isZero = mark === 0;
+						return (
+							<Fragment key={mark}>
+								<Tick
+									style={{
+										bottom,
+										// 0 dB は目印になるので目立たせる
+										...(isZero
+											? {height: 3, marginBottom: -1, background: palette.text}
+											: {}),
+										...(text ? {} : {width: 20, marginLeft: -10}),
+									}}
+								/>
+								{text && (
+									<ScaleLabel
+										aria-hidden
+										data-minor={minor}
+										style={{
+											bottom,
+											...(isZero ? {color: palette.text, fontWeight: 800} : {}),
+										}}
+									>
+										{text}
+									</ScaleLabel>
+								)}
+							</Fragment>
+						);
+					})}
+					<Slot />
+					<Thumb style={{bottom: `${position * 100}%`}} />
 				</Travel>
 			</TouchArea>
 		</Root>
