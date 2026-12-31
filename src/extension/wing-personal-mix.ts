@@ -15,7 +15,7 @@ import {planPersonalMixInit} from "./lib/personal-mix-init";
 import {parseStrip, stripId} from "./lib/strip";
 
 /**
- * 席のタブレット (graphics/personal-mix.html) から、その席のヘッドホンに送る音量を変える。
+ * 席のタブレット (graphics/personal-mix.html) から、その席のヘッドセットに送る音量を変える。
  *
  * - 動かすのは、各ストリップから席のバスへの送り (`/<ストリップ>/send/<バス>/{lvl,on}`) だけ。
  *   ストリップ自身のフェーダー (`fdr`) には触らないので、配信の音量は変わらない
@@ -26,7 +26,7 @@ import {parseStrip, stripId} from "./lib/strip";
  */
 
 const POLL_INTERVAL_MS = 1000;
-// 問い合わせは最大で 240 件 (10 ストリップ × 6 席 × 2 卓 × lvl/on) になる。
+// 問い合わせは最大で 160 件 (10 ストリップ × 4 席 × 2 卓 × lvl/on) になる。
 // 一度に送ると取りこぼしやすいので、少しずつ送る
 const POLL_CHUNK = 8;
 const POLL_CHUNK_INTERVAL_MS = 20;
@@ -71,11 +71,7 @@ export const wingPersonalMix = (nodecg: NodeCG) => {
 		for (const deck of DECKS) {
 			const strips = stripsOfDeck(assignmentRep.value, deck);
 			const preset = configRep.value?.decks?.[deck];
-			const buses = [
-				...(preset?.runnerBuses ?? []),
-				...(preset?.commentatorBuses ?? []),
-			];
-			for (const bus of buses) {
+			for (const bus of preset?.headsetBuses ?? []) {
 				const set = result.get(bus) ?? new Set();
 				for (const strip of strips) set.add(strip);
 				result.set(bus, set);

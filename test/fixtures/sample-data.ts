@@ -303,7 +303,7 @@ export const fixtures: Record<string, unknown> = {
 	],
 	// 楽曲の送信元と同じ「アーティスト\n曲名」(\n はバックスラッシュと n の 2 文字) の形式
 	"playing-music": "Sample Artist\\nSample BGM",
-	// personal-mix.html の席の一覧に出すための、卓の割り当てと席のバス
+	// personal-mix.html の席の一覧に出すための、卓の割り当てとヘッドセットのバス
 	"audio-assignment": {
 		current: {
 			deck: "A",
@@ -324,15 +324,13 @@ export const fixtures: Record<string, unknown> = {
 				runners: ["ch/1", "ch/2", "ch/3", "ch/4"],
 				commentators: ["ch/5", "ch/6"],
 				games: ["ch/25", "ch/26", "ch/27", "ch/28"],
-				runnerBuses: [1, 2, 3, 4],
-				commentatorBuses: [5, 6],
+				headsetBuses: [1, 2, 3, 4],
 			},
 			B: {
 				runners: ["ch/13", "ch/14", "ch/15", "ch/16"],
 				commentators: ["ch/17", "ch/18"],
 				games: ["ch/29", "ch/30", "ch/31", "ch/32"],
-				runnerBuses: [7, 8, 9, 10],
-				commentatorBuses: [11, 12],
+				headsetBuses: [5, 6, 7, 8],
 			},
 		},
 	},

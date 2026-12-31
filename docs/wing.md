@@ -2,7 +2,7 @@
 
 BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィクスの nameplate を光らせる機能のまとめ。
 
-シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md) を、席のタブレットからヘッドホンの音量を変える機能は [personal-mix.md](./personal-mix.md) を参照。
+シーン切替に合わせてフェーダーを動かす機能は [scene-switch.md](./scene-switch.md) を、席のタブレットからヘッドセットの音量を変える機能は [personal-mix.md](./personal-mix.md) を参照。
 
 ## 何をしているか
 
@@ -28,13 +28,13 @@ BEHRINGER WING (デジタルミキサー) と通信して、配信グラフィ�
 
 ## Replicant
 
-| 名前                  | 永続           | 内容                                                                                                                                                                                                                                              |
-| --------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `audio-config`        | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、卓プリセット `decks.A/B` (各席のヘッドホンに送るバスを含む) |
-| `audio-assignment`    | ○              | `current` / `next` それぞれ `{deck, runners[], commentators[], games[]}`。値は `ch/25` `aux/1` のようなストリップ、`null` = 未割当。index は run の runner / commentator の index に対応                                                          |
-| `audio-active`        | 起動時リセット | `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                                                      |
-| `audio-status`        | 起動時リセット | `{state, address, lastReceivedAt, connected, micCount}`。下記「接続とマイクの状態」を参照                                                                                                                                                         |
-| `audio-channel-names` | ○              | ストリップ (`ch/1`〜`ch/40`、`aux/1`〜`aux/8`) → 卓に表示されている名前。名前のないストリップは含めない。WING から 10 秒ごとに読み直す。応答がない間は最後に読めた内容を残す                                                                      |
+| 名前                  | 永続           | 内容                                                                                                                                                                                                                                                |
+| --------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio-config`        | ○              | 接続先 (`address`, `tcpPort` 2222, `oscPort` 2223, `meterRecvPort` 14135)、閾値 (`thresholdDb` -40, `hysteresisDb` 3, `holdMs` 300, `mainSendThresholdDb` -60)、`streamingMainIndex`、卓プリセット `decks.A/B` (各席のヘッドセットに送るバスを含む) |
+| `audio-assignment`    | ○              | `current` / `next` それぞれ `{deck, runners[], commentators[], games[]}`。値は `ch/25` `aux/1` のようなストリップ、`null` = 未割当。index は run の runner / commentator の index に対応                                                            |
+| `audio-active`        | 起動時リセット | `{runners: bool[], commentators: bool[], games: bool[]}`。グラフィクスが購読                                                                                                                                                                        |
+| `audio-status`        | 起動時リセット | `{state, address, lastReceivedAt, connected, micCount}`。下記「接続とマイクの状態」を参照                                                                                                                                                           |
+| `audio-channel-names` | ○              | ストリップ (`ch/1`〜`ch/40`、`aux/1`〜`aux/8`) → 卓に表示されている名前。名前のないストリップは含めない。WING から 10 秒ごとに読み直す。応答がない間は最後に読めた内容を残す                                                                        |
 
 ### 接続とマイクの状態 (`audio-status`)
 

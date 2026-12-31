@@ -65,8 +65,9 @@ export const deckStateOf = (
 };
 
 /**
- * その席に座っている人。席に備え付けのマイクを割り当てられている人とする。
- * 走者の並び順と席順が違うときも、配信卓でマイクを選び直していれば正しく出る。
+ * その席に座っている人。ヘッドセットのマイクを割り当てられている人とする。
+ * 走者の並び順と席順が違うときも、解説がヘッドセットを使うときも、配信卓でマイクを
+ * 選び直していれば正しく出る。
  */
 export const personAtSeat = (
 	seat: Seat,
@@ -78,8 +79,11 @@ export const personAtSeat = (
 	return sources.find((s) => s.kind !== "game" && s.strip === mic) ?? null;
 };
 
-export const seatLabel = ({kind, index}: Seat) =>
-	`${kind === "runner" ? "走者" : "解説"}${index + 1}`;
+export const seatLabel = ({index}: Seat) => `ヘッドセット${index + 1}`;
+
+/** 「走者1」「解説2」 */
+export const roleLabel = ({kind, index}: Source) =>
+	`${kind === "commentator" ? "解説" : "走者"}${index + 1}`;
 
 const STORAGE_KEY = "rtainjapan-layouts:personal-mix-seat";
 

@@ -1,5 +1,5 @@
 /**
- * 個別ミックスの初期化で、誰のヘッドホンに何をどの音量で送るかを決める。
+ * 個別ミックスの初期化で、誰のヘッドセットに何をどの音量で送るかを決める。
  * ダッシュボードの確認画面と、実際に書き込む extension が同じ計算を使う。
  */
 
@@ -28,6 +28,8 @@ export type InitSend = {bus: number; strip: string; on: boolean; db?: number};
 export type InitListener = {
 	// 「走者1 名前」
 	label: string;
+	// ヘッドセットの番号 (1 始まり)
+	headset: number;
 	bus: number;
 	// 聞こえるゲーム音の走者。割り当てられていなければ null
 	gameOf: string | null;
@@ -56,7 +58,7 @@ const isStrip = (strip: string | null | undefined): strip is string =>
  * - このゲームで使わない声・ゲーム音のチャンネルは OFF にする。前のゲームの設定が
  *   残っていると、席のタブレットに出ない音が聞こえてしまうため
  * - 名前から声・ゲーム音と分からないチャンネル (BGM やトークバックなど) には触らない
- * - 手持ちマイクの人にはヘッドホンがないので、その人の分は設定しない
+ * - 手持ちマイクの人は音を聞けないので、その人の分は設定しない
  */
 export const planPersonalMixInit = ({
 	config,
@@ -131,18 +133,16 @@ export const planPersonalMixInit = ({
 			skip("マイクが未割り当てです");
 			continue;
 		}
-		const name = names[mic] ?? "";
-		const group = groupOfChannel(name);
-		if (group && !group.headset) {
-			skip(`ヘッドセットではありません (${name})`);
-			continue;
-		}
 		const seat = seatsOfDeck(deck, config).find(
 			(s) => micOfSeat(config, s) === mic,
 		);
-		const bus = seat ? busOfSeat(config, seat) : null;
+		if (!seat) {
+			skip(`${deck}卓のヘッドセットではありません (${names[mic] || mic})`);
+			continue;
+		}
+		const bus = busOfSeat(config, seat);
 		if (bus === null) {
-			skip(`${name || mic} の席のバスが設定されていません`);
+			skip(`ヘッドセット${seat.index + 1}のバスが設定されていません`);
 			continue;
 		}
 
@@ -158,6 +158,7 @@ export const planPersonalMixInit = ({
 		for (const strip of unused) add({bus, strip, on: false});
 		plan.listeners.push({
 			label,
+			headset: seat.index + 1,
 			bus,
 			gameOf: game === null ? null : (run.runners[gameIndex]?.name ?? null),
 		});

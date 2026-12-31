@@ -17,7 +17,7 @@ import {parseStrip, stripId} from "../../../extension/lib/strip";
 
 // このパネルは「イベント開始前に1回だけ設定して放置」する内容に限定する。
 //   - WING 接続情報 (IP / ポート / 閾値 / 配信 Main bus)
-//   - 卓 (A/B) プリセットのデフォルト ch と、各席のヘッドホンに送るバス
+//   - 卓 (A/B) プリセットのデフォルト ch と、各席のヘッドセットに送るバス
 //   - 個別ミックスのフェーダーを初期化するときの音量
 //   - シーン切替に連動して動かすフェーダー (配信担当ダッシュボードのシーン切替から使う)
 // 各 run の卓選択・走者/解説 ch 入力は配信担当ダッシュボード (tech) の
@@ -53,7 +53,7 @@ const parseStripList = (csv: string): {value: string[]; bad: string[]} => {
 	return {value, bad};
 };
 
-// 席のヘッドホンに送るバスの欄を解釈する。`1, 2` のようにカンマ区切りで書く。
+// 席のヘッドセットに送るバスの欄を解釈する。`1, 2` のようにカンマ区切りで書く。
 // `bus/1` と書いてもよい
 const parseBusList = (csv: string): {value: number[]; bad: string[]} => {
 	const value: number[] = [];
@@ -72,8 +72,7 @@ type DeckText = {
 	runners: string;
 	commentators: string;
 	games: string;
-	runnerBuses: string;
-	commentatorBuses: string;
+	headsetBuses: string;
 };
 type DecksText = {A: DeckText; B: DeckText};
 type DeckField = `deck.${keyof DecksText}.${keyof DeckText}`;
@@ -82,8 +81,7 @@ const deckRowLabels: Record<keyof DeckText, string> = {
 	runners: "走者",
 	commentators: "解説",
 	games: "ゲーム音",
-	runnerBuses: "走者バス",
-	commentatorBuses: "解説バス",
+	headsetBuses: "HSバス",
 };
 
 // 卓プリセットを解釈する。直せない入力があれば、どの欄が何で駄目かをすべて返す
@@ -105,22 +103,18 @@ const parseDecks = (
 			}
 			return value;
 		});
-		const buses = (kind: "runnerBuses" | "commentatorBuses") => {
-			const {value, bad} = parseBusList(text[d][kind]);
-			if (bad.length > 0) {
-				errors.push({
-					field: `deck.${d}.${kind}`,
-					message: `${d}卓プリセットの${deckRowLabels[kind]}: 「${bad.join("」「")}」は 1〜16 で入力してください`,
-				});
-			}
-			return value;
-		};
+		const headsetBuses = parseBusList(text[d].headsetBuses);
+		if (headsetBuses.bad.length > 0) {
+			errors.push({
+				field: `deck.${d}.headsetBuses`,
+				message: `${d}卓プリセットの${deckRowLabels.headsetBuses}: 「${headsetBuses.bad.join("」「")}」は 1〜16 で入力してください`,
+			});
+		}
 		return {
 			runners: runners ?? [],
 			commentators: commentators ?? [],
 			games: games ?? [],
-			runnerBuses: buses("runnerBuses"),
-			commentatorBuses: buses("commentatorBuses"),
+			headsetBuses: headsetBuses.value,
 		};
 	};
 	const value = {A: deck("A"), B: deck("B")};
@@ -134,8 +128,7 @@ const deckToText = (
 	runners: fmtCsv(deck?.runners),
 	commentators: fmtCsv(deck?.commentators),
 	games: fmtCsv(deck?.games),
-	runnerBuses: fmtCsv(deck?.runnerBuses),
-	commentatorBuses: fmtCsv(deck?.commentatorBuses),
+	headsetBuses: fmtCsv(deck?.headsetBuses),
 });
 
 const decksToText = (decks?: AudioConfig["decks"]): DecksText => ({
@@ -555,8 +548,7 @@ const DeckTemplates = ({
 		{kind: "runners", placeholder: "ch/1, ch/2, ..."},
 		{kind: "commentators", placeholder: "ch/5, ..."},
 		{kind: "games", placeholder: "ch/25, aux/1, ..."},
-		{kind: "runnerBuses", placeholder: "1, 2, ..."},
-		{kind: "commentatorBuses", placeholder: "5, ..."},
+		{kind: "headsetBuses", placeholder: "1, 2, 3, 4"},
 	];
 
 	return (
@@ -567,8 +559,8 @@ const DeckTemplates = ({
 			<div style={{marginTop: 8, fontSize: 12, opacity: 0.7}}>
 				WINGのストリップを ch/1 (ch 1〜40) や aux/1 (aux 1〜8)
 				のようにカンマ区切りで入力。数字だけなら ch。
-				走者バス・解説バスは、席のヘッドホンに送るバス (1〜16)
-				を席の順に入力。席のタブレットから音量を変えるのに使う
+				HSバスは、ヘッドセットに送るバス (1〜16)
+				を「走者」のマイクと同じ順に入力。席のタブレットから音量を変えるのに使う
 			</div>
 			{(["A", "B"] as const).map((d) => (
 				<div key={d} style={{marginTop: 6}}>
@@ -621,7 +613,7 @@ const MixInitSettings = ({
 			フェーダー初期化の音量
 		</summary>
 		<div style={{marginTop: 8, fontSize: 12, opacity: 0.7}}>
-			「編集：現在/次のゲーム」の「フェーダー初期化」で、席のヘッドホンに送る音量
+			「編集：現在/次のゲーム」の「フェーダー初期化」で、席のヘッドセットに送る音量
 		</div>
 		<div
 			style={{

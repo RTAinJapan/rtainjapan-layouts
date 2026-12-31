@@ -63,7 +63,7 @@
 		"personalMixInit": {
 			"type": "object",
 			"additionalProperties": false,
-			"description": "個別ミックスのフェーダーを初期化するときの、席のヘッドホンへの送りのレベル (dB)",
+			"description": "個別ミックスのフェーダーを初期化するときの、席のヘッドセットへの送りのレベル (dB)",
 			"properties": {
 				"selfDb": {"$ref": "#/definitions/sendLevel"},
 				"othersDb": {"$ref": "#/definitions/sendLevel"},
@@ -166,15 +166,10 @@
 					"items": {"$ref": "#/definitions/assignStrip"},
 					"description": "runner index → ゲーム音のストリップ"
 				},
-				"runnerBuses": {
+				"headsetBuses": {
 					"type": "array",
 					"items": {"$ref": "#/definitions/busNumber"},
-					"description": "走者の席 → その席のヘッドホンに送るバス。席のタブレット (personal-mix) から送りの音量を変える"
-				},
-				"commentatorBuses": {
-					"type": "array",
-					"items": {"$ref": "#/definitions/busNumber"},
-					"description": "解説の席 → その席のヘッドホンに送るバス"
+					"description": "ヘッドセットに送るバス。runners のマイクと同じ、ヘッドセットの順に並べる。席のタブレット (personal-mix) から送りの音量を変える"
 				}
 			},
 			"required": ["runners", "commentators", "games"]

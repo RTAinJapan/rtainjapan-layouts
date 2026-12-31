@@ -18,7 +18,7 @@ type Progress =
 	| {state: "done"; error: string | null};
 
 /**
- * 席のヘッドホンに送る音 (graphics/personal-mix.html のフェーダー) を規定の状態に戻す。
+ * 席のヘッドセットに送る音 (graphics/personal-mix.html のフェーダー) を規定の状態に戻す。
  * 席の人が合わせた音量を上書きするので、対象を見せて確認してから実行する。
  */
 export const PersonalMixInitButton: FC<{
@@ -77,7 +77,9 @@ export const PersonalMixInitButton: FC<{
 				maxWidth='sm'
 				fullWidth
 			>
-				<DialogTitle>{deck}卓のヘッドホンの音量を初期化しますか？</DialogTitle>
+				<DialogTitle>
+					{deck}卓のヘッドセットの音量を初期化しますか？
+				</DialogTitle>
 				<DialogContent
 					sx={{display: "grid", gap: 1.5, fontSize: 14, lineHeight: 1.6}}
 				>
@@ -94,7 +96,7 @@ export const PersonalMixInitButton: FC<{
 							{which === "next" && assignment?.current?.deck === deck && (
 								<Alert severity='warning'>
 									現在のゲームも{deck}
-									卓です。いま座っている人のヘッドホンの音が変わります
+									卓です。いま座っている人のヘッドセットの音が変わります
 								</Alert>
 							)}
 							{unsaved && (
@@ -111,7 +113,7 @@ export const PersonalMixInitButton: FC<{
 									<ul style={{margin: 0, paddingLeft: 20}}>
 										{plan.listeners.map((l) => (
 											<li key={l.label}>
-												{l.label}（バス{l.bus}・ゲーム音:{" "}
+												{l.label}（ヘッドセット{l.headset}・ゲーム音:{" "}
 												{l.gameOf ?? "割り当てなし"}）
 											</li>
 										))}

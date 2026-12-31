@@ -9,8 +9,6 @@ type ChannelGroup = {
 	kind: ChannelKind;
 	label: string;
 	test: RegExp;
-	// ヘッドセットのマイクか。ヘッドセットの人だけがヘッドホンで音を聞ける
-	headset?: boolean;
 };
 
 export const CHANNEL_GROUPS: ChannelGroup[] = [
@@ -23,7 +21,6 @@ export const CHANNEL_GROUPS: ChannelGroup[] = [
 		kind: "mic",
 		label: "ヘッドセット",
 		test: /^HS(?![a-z])/i,
-		headset: true,
 	},
 	{kind: "mic", label: "手持ちマイク", test: /^MIC(?![a-z])/i},
 	{kind: "game", label: "ゲーム音", test: /^GAME(?![a-z])/i},

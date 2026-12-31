@@ -1,69 +1,50 @@
 /**
- * 席ごとの個別ミックス (席のタブレットから、その席のヘッドホンに送る音量を変える機能) で、
+ * 席ごとの個別ミックス (席のタブレットから、その席のヘッドセットに送る音量を変える機能) で、
  * extension とタブレットの画面が共有する決まりごと。
  *
- * 席は「A卓の走者1」のように卓と位置で表し、current / next には結び付けない。
- * その卓でいまどちらのゲームを準備・プレイしているかは audio-assignment の deck から求める。
+ * 卓にはヘッドセットが 4 つ、手持ちマイクが 2 本までつながる。音を聞けるのはヘッドセット
+ * だけなので、席はヘッドセットごとに「A卓のヘッドセット1」のように表す。走者も解説も座る。
+ * current / next には結び付けない。その卓でいまどちらのゲームを準備・プレイしているかは
+ * audio-assignment の deck から求める。
  */
 
 import type {AudioAssignment} from "../../nodecg/generated/audio-assignment";
 import type {AudioConfig} from "../../nodecg/generated/audio-config";
 
 export type Deck = "A" | "B";
-export type SeatKind = "runner" | "commentator";
-// index は卓プリセットの並び (0 始まり)
-export type Seat = {deck: Deck; kind: SeatKind; index: number};
+// index はヘッドセットの番号 (0 始まり)
+export type Seat = {deck: Deck; index: number};
 
 export const DECKS: Deck[] = ["A", "B"];
 
 export const isSeat = (value: unknown): value is Seat => {
 	if (typeof value !== "object" || value === null) return false;
-	const {deck, kind, index} = value as Record<string, unknown>;
+	const {deck, index} = value as Record<string, unknown>;
 	return (
 		(deck === "A" || deck === "B") &&
-		(kind === "runner" || kind === "commentator") &&
 		Number.isInteger(index) &&
 		(index as number) >= 0
 	);
 };
 
-/** 卓プリセットにある席。マイクとバスの多いほうに合わせる */
+/** ヘッドセットのマイク。卓プリセットの走者の欄に、ヘッドセットの順に入っている */
+export const micOfSeat = (
+	config: AudioConfig | null | undefined,
+	{deck, index}: Seat,
+): string | null => config?.decks?.[deck]?.runners[index] ?? null;
+
+/** ヘッドセットに送るバス。設定されていなければ null */
+export const busOfSeat = (
+	config: AudioConfig | null | undefined,
+	{deck, index}: Seat,
+): number | null => config?.decks?.[deck]?.headsetBuses?.[index] ?? null;
+
+/** 卓のヘッドセットの席 */
 export const seatsOfDeck = (
 	deck: Deck,
 	config: AudioConfig | null | undefined,
-): Seat[] => {
-	const preset = config?.decks?.[deck];
-	const seats = (kind: SeatKind, ...lists: Array<unknown[] | undefined>) =>
-		Array.from(
-			{length: Math.max(...lists.map((list) => list?.length ?? 0))},
-			(_, index): Seat => ({deck, kind, index}),
-		);
-	return [
-		...seats("runner", preset?.runners, preset?.runnerBuses),
-		...seats("commentator", preset?.commentators, preset?.commentatorBuses),
-	];
-};
-
-/** 席のヘッドホンに送るバス。設定されていなければ null */
-export const busOfSeat = (
-	config: AudioConfig | null | undefined,
-	{deck, kind, index}: Seat,
-): number | null => {
-	const preset = config?.decks?.[deck];
-	const buses =
-		kind === "runner" ? preset?.runnerBuses : preset?.commentatorBuses;
-	return buses?.[index] ?? null;
-};
-
-/** 席に備え付けのマイク (卓プリセットのストリップ) */
-export const micOfSeat = (
-	config: AudioConfig | null | undefined,
-	{deck, kind, index}: Seat,
-): string | null => {
-	const preset = config?.decks?.[deck];
-	const mics = kind === "runner" ? preset?.runners : preset?.commentators;
-	return mics?.[index] ?? null;
-};
+): Seat[] =>
+	(config?.decks?.[deck]?.runners ?? []).map((_, index) => ({deck, index}));
 
 /**
  * その卓でいま使うのが、現在のゲームと次のゲームのどちらか。どちらでもなければ null。

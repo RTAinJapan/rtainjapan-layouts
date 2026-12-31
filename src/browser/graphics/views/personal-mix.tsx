@@ -1,6 +1,6 @@
 // 席のタブレットで開く、個別ミックスの画面。
 //
-// 席 (A卓/B卓の走者・解説) を選ぶと、その席のヘッドホンに送る音量を、走者・解説の声と
+// 席 (A卓/B卓のヘッドセット1〜4) を選ぶと、そのヘッドセットに送る音量を、走者・解説の声と
 // ゲーム音ごとに変えられる。配信の音量は変わらない。詳しくは docs/personal-mix.md を参照。
 
 import "modern-normalize/modern-normalize.css";
@@ -23,6 +23,7 @@ import {
 	loadSeat,
 	personAtSeat,
 	saveSeat,
+	roleLabel,
 	seatLabel,
 	type DeckState,
 	type Source,
@@ -171,12 +172,10 @@ const SeatPicker = ({
 								decks[deck]?.sources ?? [],
 							);
 							const isSelected =
-								selected?.deck === deck &&
-								selected.kind === seat.kind &&
-								selected.index === seat.index;
+								selected?.deck === deck && selected.index === seat.index;
 							return (
 								<Button
-									key={`${seat.kind}-${seat.index}`}
+									key={seat.index}
 									disabled={!hasBus}
 									aria-pressed={isSelected}
 									onClick={() => onSelect(seat)}
@@ -193,14 +192,22 @@ const SeatPicker = ({
 										style={{
 											fontSize: 22,
 											fontWeight: 700,
-											color: palette[seat.kind],
 											flexShrink: 0,
 										}}
 									>
 										{seatLabel(seat)}
 									</span>
 									<Ellipsis style={{fontSize: 20}}>
-										{hasBus ? person?.name : "バスが未設定です"}
+										{!hasBus
+											? "バスが未設定です"
+											: person && (
+													<>
+														<span style={{color: palette[person.kind]}}>
+															{roleLabel(person)}
+														</span>{" "}
+														{person.name}
+													</>
+												)}
 									</Ellipsis>
 								</Button>
 							);
@@ -418,12 +425,18 @@ const Mixer = ({
 		<>
 			<Header>
 				<div style={{fontSize: 32, fontWeight: 800, whiteSpace: "nowrap"}}>
-					{seat.deck}卓{" "}
-					<span style={{color: palette[seat.kind]}}>{seatLabel(seat)}</span>
+					{seat.deck}卓 {seatLabel(seat)}
 				</div>
 				<div style={{flex: 1, minWidth: 0}}>
 					<Ellipsis style={{fontSize: 22, fontWeight: 700}}>
-						{self?.name}
+						{self && (
+							<>
+								<span style={{color: palette[self.kind]}}>
+									{roleLabel(self)}
+								</span>{" "}
+								{self.name}
+							</>
+						)}
 					</Ellipsis>
 					{state && (
 						<Ellipsis style={{fontSize: 16, color: palette.subtext}}>
@@ -478,7 +491,7 @@ const App = () => {
 			) : (
 				<Mixer
 					// 席を変えたら、前の席での操作を引き継がない
-					key={`${seat.deck}-${seat.kind}-${seat.index}`}
+					key={`${seat.deck}-${seat.index}`}
 					seat={seat}
 					config={config}
 					state={stateOf(seat.deck)}
